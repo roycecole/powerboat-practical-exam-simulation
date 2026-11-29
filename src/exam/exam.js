@@ -43,6 +43,9 @@ function beginItem(ex, w, id) {
   const c = makeCtx(ex, w, 0);
   def.start?.(c);
   w.events.push({ type: 'itemStart', item: id, name: ITEM_NAMES[id] });
+  // 考官報科目名稱（例：「科目離岸」）；靠岸要等「科目靠岸」口令，不另外報
+  const say = ex.mnemonics.examiner.start?.[id];
+  if (say) w.events.push({ type: 'examiner', kind: 'start', item: id, text: say });
 }
 
 export function startExam(ex, w) {

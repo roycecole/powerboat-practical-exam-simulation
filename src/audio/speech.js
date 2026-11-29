@@ -25,8 +25,7 @@ export function createSpeech() {
       u.pitch = who === 'examiner' ? 0.8 : 1.15;
       u.rate = who === 'examiner' ? 1.0 : 1.1;
       u.volume = 1;
-      // 考官口令優先：插隊時先清掉排隊中的喊話
-      if (who === 'examiner') synth.cancel();
+      // 依序唸：「科目完成」唸完才接「科目離岸」
       synth.speak(u);
     } catch { /* 不支援時只顯示字幕 */ }
   }

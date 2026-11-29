@@ -8,6 +8,7 @@ import { createExamUi } from './ui/examUi.js';
 import { createScoreCard } from './ui/scoreCard.js';
 import { createSpeech } from './audio/speech.js';
 import { createGamepad, GP_DEFAULT, GP_ACTIONS } from './input/gamepad.js';
+import { stepLever } from './input/controls.js';
 import { fetchLiveWind, WIND_SOURCE } from './net/liveWind.js';
 import { createMap } from './render/map2d.js';
 import { createHud } from './ui/hud.js';
@@ -91,7 +92,6 @@ async function main() {
     Object.assign(world.env, { currentKn: settings.currentKn, windFromDeg: settings.windFromDeg, windKn: settings.windKn, gustPct: settings.gustPct });
     if (mode !== 'demo') settings.speed = 1;
     trail = []; track = []; trackT = -1; map.view.follow = true; $('chkFollow').checked = true;
-    drainEvents(world);
     speech.stop();
     scoreCard.hide();
     scene?.buildCourse(world.route);
@@ -297,15 +297,18 @@ async function main() {
   // ---------- 實體方向盤、手把 ----------
   const gp = createGamepad({
     onActivity: () => { if (sim.ap.active) takeOver(); },
-    onAction: (act) => {
+    onAction: (act) => gpAction(act),
+  });
+  function gpAction(act) {
+    {
       if (act === 'horn') world.events.push({ type: 'horn' });
       else if (act === 'say') doSay();
       else if (act === 'pole') doPole();
       else if (act === 'center') world.controls.centering = true;
       else if (act === 'view') { const cur = scene?.view ?? 'front'; setView(VIEW_KEYS[(VIEW_KEYS.indexOf(cur) + 1) % VIEW_KEYS.length]); }
       else if (act === 'pause') setPause(!paused);
-    },
-  });
+    }
+  }
   Object.assign(gp.state, settings.gp, { buttons: { ...settings.gp.buttons } });
   const saveGp = () => { settings.gp = { ...settings.gp, ...Object.fromEntries(Object.keys(GP_DEFAULT).map((k) => [k, gp.state[k]])), buttons: { ...gp.state.buttons } }; save(); };
   {
@@ -343,6 +346,38 @@ async function main() {
     $('gpPressed').textContent = pr.length ? `按下：${pr.join('、')}` : '';
   };
 
+  // ---------- VR ----------
+  const xrInput = {
+    steer: (d) => { const c = world.controls, max = world.boat.wheelTurns; c.wheel = Math.max(-max, Math.min(max, c.wheel + d)); c.centering = false; },
+    lever: (dir) => stepLever(world.controls, dir, world.boat),
+    action: (act) => gpAction(act),
+  };
+  const setVrUi = (on) => { document.body.classList.toggle('vr', on); $('btnVr').setAttribute('aria-pressed', String(on)); };
+  async function enterVr() {
+    if (!scene) { fb.toast('3D 畫面沒有載入，無法進入 VR', 'warn'); return; }
+    const vr = scene.vr;
+    if (vr.state.mode !== 'off') { exitVr(); return; }
+    try {
+      if (vr.state.xrSupported) {
+        await vr.enterXR(() => setVrUi(false));
+        fb.toast('VR：搖桿左右轉舵、前後換檔，扳機喇叭，A／X 喊話，B／Y 竿子', 'ok');
+      } else {
+        const headOk = await vr.enterStereo();
+        setVrUi(true);
+        if (!headOk) fb.toast('沒有方向感測器權限，VR 畫面固定看前方', 'warn');
+        try { await document.documentElement.requestFullscreen?.(); await screen.orientation?.lock?.('landscape'); } catch { /* 不支援時忽略 */ }
+        fb.toast('手機 VR：放進 VR 眼鏡，輕點畫面重新對正前方', 'ok');
+      }
+    } catch (err) { fb.toast('無法進入 VR：' + err.message, 'warn'); }
+  }
+  function exitVr() {
+    scene?.vr.exit(); setVrUi(false);
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  }
+  $('btnVr').addEventListener('click', enterVr);
+  $('btnVrExit').addEventListener('click', exitVr);
+  $('view3d').addEventListener('click', () => { if (scene?.vr.state.mode === 'stereo') scene.vr.recenter(); });
+
   // 開啟時：背景先跑自動示範，前面蓋主選單
   startSession('demo');
   openHome(true);
@@ -355,8 +390,10 @@ async function main() {
     last = now;
     const running = !paused && !document.hidden && !scoreCard.open;
     if (running) {
-      if (!sim.ap.active) gyro.apply(world, dt);
+      const vrMode = scene?.vr.state.mode ?? 'off';
+      if (!sim.ap.active && vrMode === 'off') gyro.apply(world, dt); // 手機 VR 時陀螺儀拿來轉頭，不轉舵
       gp.apply(world, dt);
+      if (vrMode === 'xr' && scene.vr.pollXR(world, dt, xrInput)) { if (sim.ap.active) takeOver(); }
       // 自動示範可以 2×、4× 快轉
       acc += dt * (sim.ap.active ? settings.speed : 1);
       let n = 0;
@@ -381,6 +418,7 @@ async function main() {
     if (gpPaintT > 0.25 && panel.classList.contains('open')) { gpPaintT = 0; paintGp(); gpLive(); }
   }
   function frame(now) { tick(now); requestAnimationFrame(frame); }
+  // WebXR 時只有 renderer 的動畫迴圈會跑，所以有 3D 時一律用它
   function onExamEnd(ev) {
     const demo = sim.ap.active;
     const t0 = setTimeout(() => {
@@ -390,7 +428,7 @@ async function main() {
     }, 1500);
     loopTimer = t0;
   }
-  requestAnimationFrame(frame);
+  if (scene) scene.setLoop((now) => tick(now)); else requestAnimationFrame(frame);
   // 除錯：網址加 ?debug 可以從主控台逐格推進（背景分頁 requestAnimationFrame 會停）
   if (new URLSearchParams(location.search).has('debug')) {
     window.__app = { sim, settings, scene, setView, run(sec, fps = 30) { for (let i = 0; i < sec * fps; i++) tick(last + 1000 / fps); } };

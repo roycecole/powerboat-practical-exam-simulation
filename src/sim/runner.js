@@ -32,8 +32,8 @@ export function restart(sim, { mode = sim.mode, startItem = sim.startItem, boatK
   sim.exam.isDemo = mode === 'demo';
   sim.ap = createAutopilot();
   sim.ap.active = mode === 'demo';
+  w.events.length = 0; // 清掉重設前的事件；開始後的「科目開始」要保留給畫面
   startExam(sim.exam, w);
-  w.events.length = 0;
 }
 
 /** 把船放到某科起點並從那一科繼續（自動示範卡住時使用） */

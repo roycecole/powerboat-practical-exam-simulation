@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { buildBoat } from './boatModel.js';
 import { buildEnvironment, buildDock, buildBuoy } from './environment3d.js';
+import { createVr } from './vr.js';
 import { D2R, KN, clamp } from '../util/math.js';
 
 const V = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
@@ -103,6 +104,8 @@ export function createScene3D(canvas, course) {
   }
 
   const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 16000);
+  const rig = new THREE.Group(); // WebXR 頭部原點
+  const vr = createVr(renderer);
   camera.rotation.order = 'YXZ';
   const look = { view: 'front', yaw: 0, pitch: -0.17, yawOffset: 0, pitchOffset: 0 };
   const VIEW_YAW = { front: 0, left: Math.PI / 2, right: -Math.PI / 2, back: Math.PI, chase: 0 };
@@ -116,7 +119,7 @@ export function createScene3D(canvas, course) {
     renderer.setPixelRatio(dpr);
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
-    camera.fov = camera.aspect < 1 ? 80 : 68;
+    camera.fov = camera.aspect < 1 ? 70 : 68; // 手機直向：視野不要太高，擋風窗看出去的範圍才夠大
     camera.updateProjectionMatrix();
   }
   new ResizeObserver(resize).observe(canvas);
@@ -146,6 +149,23 @@ export function createScene3D(canvas, course) {
     boatParts.lever.rotation.x = -controls.lever * 0.7;
     boatParts.outboard.rotation.y = world.last.rudder;
     if (t - lastTach > 0.1) { lastTach = t; boatParts.tach.draw(engine.rpm, boat.maxRpm); }
+
+    // VR：頭部固定在駕駛座眼睛位置
+    if (vr.state.mode === 'xr') {
+      if (rig.parent !== g) g.add(rig);
+      rig.position.copy(boatParts.eye);
+      if (camera.parent !== rig) { rig.add(camera); camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0); }
+      renderer.render(scene, camera);
+      return;
+    }
+    if (vr.state.mode === 'stereo') {
+      if (camera.parent !== g) g.add(camera);
+      camera.position.copy(boatParts.eye);
+      const hq = vr.headQuaternion();
+      if (hq) camera.quaternion.copy(hq); else camera.rotation.set(look.pitch, 0, 0);
+      vr.renderStereo(scene, camera, width, height);
+      return;
+    }
 
     // 視角
     const targetYaw = VIEW_YAW[look.view] + look.yawOffset;
@@ -177,7 +197,9 @@ export function createScene3D(canvas, course) {
   }
 
   return {
-    update, buildCourse, aimScreenX, resize,
+    update, buildCourse, aimScreenX, resize, vr,
+    /** 主迴圈交給 renderer（進入 WebXR 時瀏覽器的 requestAnimationFrame 會停） */
+    setLoop(fn) { renderer.setAnimationLoop(fn); },
     setView(v) { look.view = v; look.yawOffset = 0; look.pitchOffset = 0; if (v === 'chase') chaseInit = false; },
     get view() { return look.view; },
     lookDrag(dx, dy) { look.yawOffset = clamp(look.yawOffset - dx * 0.005, -Math.PI, Math.PI); look.pitchOffset = clamp(look.pitchOffset - dy * 0.004, -0.6, 0.5); },

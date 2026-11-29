@@ -32,6 +32,10 @@ for (const boatKey of ['strategy', 's168']) {
     // 每一科結束考官都說「科目完成」，靠岸前有「科目靠岸」
     assert.equal(ev.filter((e) => e.type === 'examiner' && e.kind === 'done').length, 10);
     assert.equal(ev.filter((e) => e.type === 'examiner' && e.kind === 'dock').length, 1);
+    // 每科開始考官報科目名稱（靠岸除外，由「科目靠岸」開始）
+    const starts = ev.filter((e) => e.type === 'examiner' && e.kind === 'start');
+    assert.equal(starts.length, 9);
+    assert.equal(starts.find((e) => e.item === 1).text, '科目離岸');
   });
 }
 

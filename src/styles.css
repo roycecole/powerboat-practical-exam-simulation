@@ -163,9 +163,30 @@ kbd { font-family: var(--font-mono); font-size: 11px; border: 1px solid var(--li
   .leverctl { position: static; grid-area: lever; padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)) 4px; }
   .ltrack { height: min(32vw, 150px); }
   .stage.nomap { grid-template-rows: minmax(0, 1fr) 0 auto auto; }
-  .rotate-hint { display: block; position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); font-size: 12px; background: var(--glass); border-radius: 999px; padding: 2px 10px; pointer-events: none; }
+  .rotate-hint { display: block; position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); font-size: 12px; background: var(--glass); border-radius: 999px; padding: 2px 10px; pointer-events: none; animation: hintout 6s ease forwards; }
   .brand .tag, #stTide { display: none; }
+
+  /* 頂部列：一行、可左右滑，不再往下長出一大片空白 */
+  .topbar { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; gap: 6px; padding: 4px 8px; }
+  .topbar::-webkit-scrollbar { display: none; }
+  .brand { display: none; }
+  .topstatus, .demobar { flex: none; flex-wrap: nowrap; }
+  .topbar .btn { padding: 4px 9px; }
+  #stBoat, #stMode { display: none; }
+  /* 第一人稱畫面盡量大：下方 HUD、操控縮小 */
+  .stage { grid-template-rows: minmax(0, 1fr) 30% auto auto; }
+  .stage.nomap { grid-template-rows: minmax(0, 1fr) 0 auto auto; }
+  .hud { gap: 4px; padding: 3px 4px; flex-wrap: nowrap; }
+  .cell { min-width: 0; flex: 1; padding: 2px 6px; } .cell span { font-size: 10px; } .cell small { font-size: 10px; }
+  .cell b { font-size: 14px; } .cell.big b { font-size: 16px; }
+  #wheelSvg { width: min(30vw, 124px); height: min(30vw, 124px); }
+  .wheelinfo { padding: 3px 6px; } .wheelinfo b { font-size: 12px; }
+  .ltrack { height: min(34vw, 136px); width: 50px; }
+  .actions { gap: 4px; } .actions button { width: 52px; height: 38px; font-size: 12px; }
+  .toasts { top: 40px; } .toast { font-size: 13px; padding: 3px 12px; }
+  .views { top: 6px; left: 6px; } .views button { min-width: 32px; padding: 3px 7px; font-size: 12px; }
 }
+@keyframes hintout { 0%, 70% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 
 @media (max-height: 420px) and (orientation: landscape) {
   .brand .tag, #stTide, #stBoat, #stMode, .brand { display: none; }
@@ -266,3 +287,22 @@ kbd { font-family: var(--font-mono); font-size: 11px; border: 1px solid var(--li
 .gpbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .field.small select { font-size: 12px; padding: 3px 6px; }
 #gpRangeRow[hidden], #gpLeverRow[hidden], #gpPedalRow[hidden] { display: none; }
+
+/* ---------- 手機 VR（左右分割）：只留 3D 畫面和離開鈕 ---------- */
+.vrexit { display: none; }
+body.vr .topbar, body.vr .hud, body.vr .views, body.vr .wheelctl, body.vr .actions, body.vr .leverctl, body.vr .examcard,
+body.vr .captions, body.vr .toasts, body.vr .minimap, body.vr .keys, body.vr .aimline, body.vr .rotate-hint { display: none !important; }
+body.vr .stage { display: block !important; }
+body.vr .view3d { position: absolute !important; inset: 0 !important; }
+body.vr .vrexit { display: block; position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 9; font: inherit; font-size: 13px; padding: 4px 14px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .6); background: rgba(20, 35, 42, .55); color: #fff; cursor: pointer; }
+body.vr::after { content: ""; position: fixed; top: 0; bottom: 0; left: 50%; width: 2px; background: #000; pointer-events: none; }
+
+/* 手機直向：口訣卡、字幕（放在檔尾，蓋過前面的基本樣式） */
+@media (orientation: portrait) {
+  .examcard { top: 40px; left: 6px; right: 6px; width: auto; max-height: 34%; padding: 5px 8px; }
+  .exhead b { font-size: 13px; }
+  .exsteps { font-size: 12px; } .exsteps li.done { display: none; }
+  .exsrc, .exnote { display: none; }
+  .captions { bottom: 6px; width: calc(100% - 12px); } .cap { font-size: 15px; padding: 4px 10px; }
+  .actions button.say small { font-size: 9px; }
+}
