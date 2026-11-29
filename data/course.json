@@ -1,5 +1,5 @@
 {
-  "note": "場地座標單位公尺。x＝動線示意圖右方（下游），y＝離開碼頭。以 'ebb'（左靠・退潮）版面為基準，'flood'（右靠・漲潮）對 x=0 鏡像。尺寸為推估值。",
+  "note": "場地座標單位公尺。x＝動線示意圖右方（下游），y＝離開碼頭。以 'ebb'（左靠・退潮）版面為基準，'flood'（右靠・漲潮）對 x=0 鏡像。尺寸為推估值。 泊位在 S 型第 1 顆浮球後方（2026-11-30 使用者確認）。",
   "site": {
     "name": "美堤碼頭",
     "lat": 25.075395,
@@ -7,16 +7,32 @@
     "plusYBearing": 196,
     "plusXBearing": 286
   },
-  "dock": { "x0": -90, "x1": 60, "width": 3 },
+  "dock": {
+    "x0": -90,
+    "x1": 60,
+    "width": 3
+  },
   "bankNearY": -4.5,
   "bankFarY": 146,
-  "berthX": -26,
+  "berthX": 40,
   "berthClear": 0.3,
-  "poleX": -31,
+  "poleX": 35,
   "buoysS": [
-    { "x": 30, "y": 30, "red": false },
-    { "x": 0, "y": 30, "red": true },
-    { "x": -30, "y": 30, "red": false }
+    {
+      "x": 30,
+      "y": 30,
+      "red": false
+    },
+    {
+      "x": 0,
+      "y": 30,
+      "red": true
+    },
+    {
+      "x": -30,
+      "y": 30,
+      "red": false
+    }
   ],
   "buoyRadius": 0.3,
   "mobRadius": 0.25,
@@ -25,5 +41,6 @@
   "mobOffset": 30,
   "uturnX": 245,
   "uturnR": 30,
-  "defaultTide": "flood"
+  "defaultTide": "flood",
+  "backX": 110
 }

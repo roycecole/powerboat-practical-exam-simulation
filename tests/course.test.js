@@ -58,3 +58,16 @@ test('碰撞：撞到 S 型浮球會回報', () => {
   run(w, 20);
   assert.ok(drainEvents(w).some((e) => e.type === 'collision' && e.target === 'buoy'));
 });
+
+for (const tide of ['flood', 'ebb']) {
+  test(`${tide}：泊位在 S 型第 1 顆球後方，直線倒車往遠離 S 型的方向退`, () => {
+    const r = buildRoute(tide, boats.strategy, course), o = r.obj;
+    const S = r.items[3].segs[0].poses;
+    const dir = Math.sign(S.at(-1).x - S[0].x);         // S 型前進方向（x 的正負）
+    const b1 = o.buoys[0].p[0];
+    const behind = (o.berth.x - b1) * dir;                // 負值＝在第 1 顆球後方
+    assert.ok(behind < 0 && behind > -15, `泊位相對第 1 顆球 ${behind.toFixed(1)} m`);
+    assert.ok((o.revEnd[0] - o.E1[0]) * dir < -15, '直線倒車往 S 型的反方向退');
+    assert.ok((o.back[0] - o.revEnd[0]) * dir < 0, '後退點在倒車航道更後面');
+  });
+}

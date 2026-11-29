@@ -752,8 +752,9 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
     const seg=(it,mode,poses,v)=>it.segs.push({mode,poses,v});
     const cp=(it,p,text)=>it.cps.push({x:p[0],y:p[1],text});
 
-    const pole=P(-31,0);
-    const berthC=P(-26,0.3+B/2), hB=H(270), berth=pose(berthC,hB);
+    /* 泊位在 S 型第 1 顆浮球後方（使用者確認） */
+    const pole=P(35,0);
+    const berthC=P(40,0.3+B/2), hB=H(270), berth=pose(berthC,hB);
 
     const i0=item(0,'開始','草稿');
     seg(i0,'hold',[berth,berth]);
@@ -783,11 +784,11 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
 
     const i2=item(2,'直線倒車','口訣');
     /* 直線倒車：沿航道倒退，末段倒退到浮球列高度的後退點（同示意圖） */
-    const revEnd=P(40,revY), back=P(80,28);
-    seg(i2,'rev',posesFromPath(line([E1.x,E1.y],revEnd,24),'rev'),6);
-    seg(i2,'rev',posesFromPath(catmull([revEnd,P(52,revY+1.5),P(62,21.5),P(72,27.3),back],8),'rev'),4);
-    cp(i2,[E1.x+m*6,revY],'對齊最高大樓（回頭看船尾）');
-    cp(i2,P(15,revY),'偏了就修：打舵方向＝船尾轉向');
+    const bx=110, revEnd=P(bx-40,revY), back=P(bx,28);
+    seg(i2,'rev',posesFromPath(line([E1.x,E1.y],revEnd,16),'rev'),6);
+    seg(i2,'rev',posesFromPath(catmull([revEnd,P(bx-28,revY+1.5),P(bx-18,21.5),P(bx-8,27.3),back],8),'rev'),4);
+    cp(i2,[E1.x+m*4,revY],'對齊最高大樓（回頭看船尾）');
+    cp(i2,[(E1.x+revEnd[0])/2+m*4,revY],'偏了就修：打舵方向＝船尾轉向');
     cp(i2,back,'倒退到後退點（浮球列高度），空檔');
     i2.done=pose(back,hB); i2.doneText='到達後退點';
 
@@ -795,9 +796,9 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
     /* S 型左進：直線後退後往外側靠，第 1 顆球在左舷 → 第 2 顆右舷 → 第 3 顆左舷 */
     /* S 型：第 1 顆從碼頭側通過（示意圖第一個弧在右球下方）。漲潮右靠時＝船往右靠、球在左舷（左進） */
     const sideIn=m===1?'左':'右', b1=m===1?'右':'左', b2=m===1?'左':'右';
-    const sPts=[[80,28],[62,27],[45,23.5],[30,23],[15,30],[0,37],[-15,30],[-30,23],[-45,24],[-52,24]].map(p=>P(p[0],p[1]));
+    const sPts=[[bx,28],[bx-20,27],[62,24.5],[44,23.2],[30,23],[15,30],[0,37],[-15,30],[-30,23],[-45,24],[-52,24]].map(p=>P(p[0],p[1]));
     seg(i3,'fwd',posesFromPath(catmull(sPts,10),'fwd'),10);
-    cp(i3,P(55,26),'直線後退後，船往'+sideIn+'（碼頭側）靠');
+    cp(i3,P(bx-30,26),'直線後退後，船往'+sideIn+'（碼頭側）靠');
     cp(i3,P(30,23),'第 1 顆：球在'+b1+'舷'+(m===1?'':'（左進）')+'，提早轉舵');
     cp(i3,P(0,37),'第 2 顆：球在'+b2+'舷（船走外側），過球就回舵');
     cp(i3,P(-30,23),'第 3 顆：球在'+b1+'舷，頂流往前出');
@@ -854,7 +855,7 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
     const Wt=sub(sub(M,mul(fv(hA),10)),mul(sv(hA),B/2+1));
     seg(i8,'rev',posesFromPath(line(stopC,Wt,8),'rev'),3);
     seg(i8,'hold',[pose(Wt,hA),pose(Wt,hA)],3.2);
-    seg(i8,'fwd',posesFromPath(catmull([Wt,P(172,72),P(125,47),P(80,laneY),P(40,laneY),aStart],10),'fwd'),16);
+    seg(i8,'fwd',posesFromPath(catmull([Wt,P(172,72),P(140,47),P(m*aStart[0]+45,laneY),P(m*aStart[0]+20,laneY),aStart],10),'fwd'),16);
     seg(i8,'fwd',arcTurn(cc,rr,h0,dhD),6);
     seg(i8,'fwd',posesFromPath(line(lS,cA,10),'fwd'),4);
     const bl=[];for(let k=0;k<=16;k++){const t=k/16,e=t*t*(3-2*t);bl.push({x:cA[0]+(berthC[0]-cA[0])*e,y:cA[1]+(berthC[1]-cA[1])*e,h:norm(hD+(hB-hD)*e)});}
@@ -900,9 +901,9 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
   const G=window.SimGeo;
   const VIEWS={
     full:{x0:-112,x1:302,y0:-14,y1:152},
-    dock:{x0:-86,x1:100,y0:-12,y1:62},
+    dock:{x0:-125,x1:125,y0:-12,y1:62},
     mini:{x0:-95,x1:290,y0:-10,y1:125},
-    minidock:{x0:-40,x1:95,y0:-6,y1:45},
+    minidock:{x0:-125,x1:-20,y0:-6,y1:45},
     minimob:{x0:150,x1:240,y0:62,y1:100}
   };
   const st={orient:'north',view:'full',tide:'flood',boat:'strategy',sel:'all',dims:false,playing:false,speed:2,t:0};

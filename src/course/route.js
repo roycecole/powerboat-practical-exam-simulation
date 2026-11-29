@@ -85,20 +85,20 @@ export function buildRoute(tide, boat, C) {
 
   // 2 直線倒車（末段倒退到浮球列高度的後退點）
   const i2 = item(2, '口訣');
-  const revEnd = P(40, revY), back = P(80, 28);
-  seg(i2, 'rev', posesFromPath(line([E1.x, E1.y], revEnd, 24), 'rev'), 6);
-  seg(i2, 'rev', posesFromPath(catmull([revEnd, P(52, revY + 1.5), P(62, 21.5), P(72, 27.3), back], 8), 'rev'), 4);
-  cp(i2, [E1.x + m * 6, revY], '對齊最高大樓（回頭看船尾）');
-  cp(i2, P(15, revY), '偏了就修：打舵方向＝船尾轉向');
+  const bx = C.backX, revEnd = P(bx - 40, revY), back = P(bx, 28);
+  seg(i2, 'rev', posesFromPath(line([E1.x, E1.y], revEnd, 16), 'rev'), 6);
+  seg(i2, 'rev', posesFromPath(catmull([revEnd, P(bx - 28, revY + 1.5), P(bx - 18, 21.5), P(bx - 8, 27.3), back], 8), 'rev'), 4);
+  cp(i2, [E1.x + m * 4, revY], '對齊最高大樓（回頭看船尾）');
+  cp(i2, [(E1.x + revEnd[0]) / 2 + m * 4, revY], '偏了就修：打舵方向＝船尾轉向');
   cp(i2, back, '倒退到後退點（浮球列高度），空檔');
   i2.done = pose(back, hB); i2.doneText = '到達後退點';
 
   // 3 S 型：第 1 顆從碼頭側通過
   const i3 = item(3, '草稿');
   const sideIn = m === 1 ? '左' : '右', b1 = m === 1 ? '右' : '左', b2 = m === 1 ? '左' : '右';
-  const sPts = [[80, 28], [62, 27], [45, 23.5], [30, 23], [15, 30], [0, 37], [-15, 30], [-30, 23], [-45, 24], [-52, 24]].map((p) => P(p[0], p[1]));
+  const sPts = [[bx, 28], [bx - 20, 27], [62, 24.5], [44, 23.2], [30, 23], [15, 30], [0, 37], [-15, 30], [-30, 23], [-45, 24], [-52, 24]].map((p) => P(p[0], p[1]));
   seg(i3, 'fwd', posesFromPath(catmull(sPts, 10), 'fwd'), 10);
-  cp(i3, P(55, 26), `直線後退後，船往${sideIn}（碼頭側）靠`);
+  cp(i3, P(bx - 30, 26), `直線後退後，船往${sideIn}（碼頭側）靠`);
   cp(i3, P(30, 23), `第 1 顆：球在${b1}舷${m === 1 ? '' : '（左進）'}，提早轉舵`);
   cp(i3, P(0, 37), `第 2 顆：球在${b2}舷（船走外側），過球就回舵`);
   cp(i3, P(-30, 23), `第 3 顆：球在${b1}舷，頂流往前出`);
@@ -152,7 +152,8 @@ export function buildRoute(tide, boat, C) {
   const Wt = sub(sub(M, mul(fv(hA), 10)), mul(sv(hA), B / 2 + 1));
   seg(i8, 'rev', posesFromPath(line(stopC, Wt, 8), 'rev'), 3);
   seg(i8, 'hold', [pose(Wt, hA), pose(Wt, hA)], 3.2);
-  seg(i8, 'fwd', posesFromPath(catmull([Wt, P(172, 72), P(125, 47), P(80, laneY), P(40, laneY), aStart], 10), 'fwd'), 16);
+  const ax = m * aStart[0]; // 退潮基準座標下的進彎點
+  seg(i8, 'fwd', posesFromPath(catmull([Wt, P(172, 72), P(140, 47), P(ax + 45, laneY), P(ax + 20, laneY), aStart], 10), 'fwd'), 16);
   seg(i8, 'fwd', arcTurn(cc, rr, h0, dhD), 6);
   seg(i8, 'fwd', posesFromPath(line(lS, cA, 10), 'fwd'), 4);
   const bl = [];
