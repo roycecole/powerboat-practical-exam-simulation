@@ -105,6 +105,104 @@ function screenTexture(kind) {
   return t;
 }
 
+/** 貼紙：PENN 紅色橢圓、黑黃警示帶、Yamaha 側面字樣 */
+function decalTexture(kind, hp = 250) {
+  const c = document.createElement('canvas');
+  const g = c.getContext('2d');
+  if (kind === 'penn') {
+    c.width = 256; c.height = 150;
+    g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(128, 75, 124, 72, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#b8212b'; g.beginPath(); g.ellipse(128, 75, 116, 64, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff'; g.font = 'bold 66px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('PENN', 128, 78);
+  } else if (kind === 'hazard') {
+    c.width = 256; c.height = 16;
+    for (let x = -16; x < 256; x += 32) { g.fillStyle = '#111'; g.beginPath(); g.moveTo(x, 16); g.lineTo(x + 16, 0); g.lineTo(x + 32, 0); g.lineTo(x + 16, 16); g.fill(); }
+    g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#f2c318'; g.fillRect(0, 0, 256, 16);
+  } else if (kind === 'yamahaFront') {
+    c.width = 340; c.height = 220;
+    g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = 'bold 120px Arial, sans-serif'; g.fillText(String(hp), 170, 90);
+    g.font = 'bold 30px Arial, sans-serif'; g.fillText('YAMAHA', 185, 185);
+    g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.arc(85, 185, 15, 0, Math.PI * 2); g.stroke();
+  } else {
+    // Yamaha 側面：大大的馬力數字＋YAMAHA＋紅色 FourStroke 斜條
+    c.width = 512; c.height = 320;
+    g.fillStyle = '#c4262e'; g.save(); g.translate(30, 250); g.rotate(-0.12); g.fillRect(0, 0, 230, 34); g.fillStyle = '#fff'; g.font = 'italic bold 26px Arial, sans-serif'; g.fillText('FourStroke', 14, 26); g.restore();
+    g.fillStyle = '#ffffff'; g.font = 'bold 150px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(String(hp), 330, 130);
+    g.font = 'bold 34px Arial, sans-serif'; g.fillText('YAMAHA', 330, 230);
+    g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.arc(225, 230, 18, 0, Math.PI * 2); g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+/**
+ * Yamaha 四行程舷外機（本體座標：+z 往船後）。依照片：深灰色圓弧整流罩、前上方進氣口、
+ * 側面白色馬力數字、下方較深的下罩、細長的機腳、防空蝕板、齒輪箱、尾鰭，船尾的托架與液壓轉向缸。
+ */
+function buildOutboard(hp, gunY) {
+  const k = hp >= 200 ? 1 : 0.84;                         // 115 hp 小一號
+  const grp = new THREE.Group();
+  const cowlMat = new THREE.MeshStandardMaterial({ color: '#626a74', roughness: 0.28, metalness: 0.3 });
+  const dark = new THREE.MeshStandardMaterial({ color: '#2f3338', roughness: 0.5, metalness: 0.2 });
+  const black = new THREE.MeshStandardMaterial({ color: '#111315', roughness: 0.6 });
+  const W = 0.5 * k, Lc = 0.86 * k, Hc = 0.62 * k, bev = 0.06 * k;
+  // 整流罩側面輪廓（u＝往後、v＝往上），沿寬度方向擠出並導圓角
+  const sh = new THREE.Shape();
+  sh.moveTo(0.04 * k, 0);
+  sh.lineTo(0.0, 0.42 * k);
+  sh.quadraticCurveTo(0.02 * k, Hc, 0.26 * k, Hc);
+  sh.lineTo(0.56 * k, Hc - 0.02 * k);
+  sh.quadraticCurveTo(Lc, Hc - 0.06 * k, Lc, 0.3 * k);
+  sh.lineTo(Lc - 0.06 * k, 0);
+  sh.closePath();
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: W, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 5, curveSegments: 14 });
+  geo.rotateY(-Math.PI / 2);
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox;
+  geo.translate(-(bb.min.x + bb.max.x) / 2, 0, 0);
+  const cowl = new THREE.Mesh(geo, cowlMat);
+  const yTop = gunY + 0.12;                               // 上罩底緣
+  cowl.position.set(0, yTop, 0.06);
+  grp.add(cowl);
+  // 前上方進氣口（深色長槽）
+  const vent = new THREE.Mesh(new THREE.BoxGeometry(W * 0.55, 0.035 * k, 0.16 * k), black);
+  vent.position.set(0, yTop + Hc + bev - 0.01, 0.06 + 0.2 * k); vent.rotation.x = 0.18; grp.add(vent);
+  // 側面字樣（兩側）
+  const decal = new THREE.MeshBasicMaterial({ map: decalTexture('yamaha', hp), transparent: true });
+  for (const sx of [-1, 1]) {
+    const d = new THREE.Mesh(new THREE.PlaneGeometry(0.52 * k, 0.32 * k), decal);
+    d.position.set(sx * (W / 2 + bev + 0.004), yTop + 0.3 * k, 0.06 + 0.46 * k);
+    d.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+    grp.add(d);
+  }
+  // 朝船內這一面也有「250 YAMAHA」（照片從甲板看得到）
+  const front = new THREE.Mesh(new THREE.PlaneGeometry(0.34 * k, 0.22 * k), new THREE.MeshBasicMaterial({ map: decalTexture('yamahaFront', hp), transparent: true }));
+  front.position.set(0, yTop + 0.24 * k, 0.06 - bev - 0.004); front.rotation.y = Math.PI; grp.add(front);
+  // 上下罩接縫、下罩
+  grp.add(box(W + 2 * bev + 0.01, 0.025, Lc + 0.02, black, 0, yTop - 0.012, 0.06 + Lc / 2 - 0.02));
+  const apronH = 0.3 * k;
+  const apron = box(W + 0.04, apronH, Lc * 0.82, dark, 0, yTop - 0.025 - apronH / 2, 0.06 + Lc * 0.45);
+  grp.add(apron);
+  // 機腳（往下漸細）、防空蝕板、齒輪箱、尾鰭、螺旋槳轂
+  const yMidTop = yTop - 0.025 - apronH;
+  const mid = new THREE.Mesh(new THREE.CylinderGeometry(0.12 * k, 0.085 * k, yMidTop + 0.25, 12), dark);
+  mid.scale.set(0.9, 1, 1.6); mid.position.set(0, (yMidTop - 0.25) / 2, 0.06 + 0.42 * k); grp.add(mid);
+  grp.add(box(0.36 * k, 0.025, 0.62 * k, dark, 0, -0.22, 0.06 + 0.42 * k));
+  const gear = new THREE.Mesh(new THREE.CylinderGeometry(0.075 * k, 0.06 * k, 0.6 * k, 14), dark);
+  gear.rotation.x = Math.PI / 2; gear.position.set(0, -0.42, 0.06 + 0.42 * k); grp.add(gear);
+  grp.add(box(0.03, 0.22, 0.26 * k, dark, 0, -0.56, 0.06 + 0.5 * k));
+  const hub = cyl(0.05, 0.05, 0.12, black, 0, -0.42, 0.06 + 0.78 * k, 12); hub.rotation.x = Math.PI / 2; grp.add(hub);
+  for (let i = 0; i < 3; i++) { const bl = box(0.012, 0.16 * k, 0.07, black, 0, -0.42, 0.06 + 0.8 * k); const h = new THREE.Group(); h.position.set(0, -0.42, 0.06 + 0.8 * k); bl.position.set(0, 0.09 * k, 0); h.add(bl); h.rotation.z = i * Math.PI * 2 / 3; grp.add(h); }
+  // 船尾托架、液壓轉向缸與黑色油管
+  grp.add(box(0.34 * k, 0.32, 0.14, black, 0, gunY - 0.32, 0.03));
+  const cylH = cyl(0.03, 0.03, 0.5 * k, M('#9aa1a6', { metalness: 0.7, roughness: 0.3 }), 0, gunY - 0.1, -0.02, 12);
+  cylH.rotation.z = Math.PI / 2; grp.add(cylH);
+  for (const sx of [-1, 1]) grp.add(tube([v3(sx * 0.2 * k, gunY - 0.1, -0.02), v3(sx * 0.24, gunY - 0.25, -0.2), v3(sx * 0.12, gunY - 0.42, -0.45)], 0.018, black, 16));
+  return grp;
+}
+
 /**
  * @param {object} boat  data/boats.json 的一艘（已 prepareBoat）
  * @param {string} key   'strategy' | 's168'
@@ -285,7 +383,7 @@ export function buildBoat(boat, key) {
   // ---------- 後甲板 ----------
   if (isS) {
     // 硬頂延伸到船尾的支柱
-    for (const sx of [-1, 1]) g.add(cyl(0.03, 0.03, roofY - gunY, steel, sx * (cw / 2 - 0.08), (roofY + gunY) / 2, L / 2 - 0.7, 10));
+    for (const sx of [-1, 1]) g.add(cyl(0.03, 0.03, roofY - gunY, steel, sx * (cw / 2 - 0.08), (roofY + gunY) / 2, L / 2 - 0.3, 10)); // 立在船尾角落箱上
     // 雷達罩
     g.add(cyl(0.34, 0.36, 0.24, white, 0, roofY + 0.2, cf + 1.0, 24));
   } else {
@@ -296,21 +394,75 @@ export function buildBoat(boat, key) {
     for (const z of [bimZ0 + 0.05, bimZ1 - 0.05]) for (const sx of [-1, 1]) g.add(cyl(0.015, 0.015, bimY - gunY, steel, sx * (cw / 2 + 0.03), (bimY + gunY) / 2, z, 8));
     g.add(cyl(0.32, 0.34, 0.2, white, 0, roofY + 0.18, cf + 0.6, 24));
   }
-  // 船尾座位、救生圈
-  g.add(box(cw - 0.3, 0.42, 0.42, white, 0, floorY + 0.21, L / 2 - 0.55));
+  // ---------- 船尾甲板（依照片） ----------
+  const inX = B / 2 - 0.08;                       // 舷牆內側
+  const cream = M('#ece6d6', { roughness: 0.6 });
+  if (isS) {
+    // 引擎井：中間一個米白色凹槽，舷外機掛在後面
+    const wellW = 1.0, wellD = 0.7, wellZ0 = L / 2 - wellD;
+    g.add(box(wellW, gunY - 0.12 - floorY, 0.06, cream, 0, (gunY - 0.12 + floorY) / 2, wellZ0));
+    for (const sx of [-1, 1]) g.add(box(0.06, gunY - 0.12 - floorY, wellD, cream, sx * wellW / 2, (gunY - 0.12 + floorY) / 2, wellZ0 + wellD / 2));
+    g.add(box(wellW - 0.06, 0.05, wellD - 0.06, M('#cfc9b8'), 0, gunY - 0.5, wellZ0 + wellD / 2));
+    // 引擎井兩側的船尾角落箱（PENN 貼紙）
+    const penn = decalTexture('penn');
+    for (const sx of [-1, 1]) {
+      const x0 = wellW / 2 + 0.03, w0 = inX - x0, cx = sx * (x0 + w0 / 2), zf = L / 2 - 0.55;
+      g.add(box(w0, gunY - 0.06 - floorY, 0.55, cream, cx, (gunY - 0.06 + floorY) / 2, zf + 0.275));
+      const d = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.16), new THREE.MeshBasicMaterial({ map: penn, transparent: true }));
+      d.position.set(cx, floorY + 0.38, zf - 0.004); d.rotation.y = Math.PI; g.add(d);
+    }
+    // 兩側不鏽鋼條板長椅
+    for (const sx of [-1, 1]) {
+      const bx = sx * (inX - 0.22), z0 = L / 2 - 1.8, z1 = L / 2 - 0.6, seatY = floorY + 0.44;
+      g.add(box(0.4, seatY - floorY - 0.04, z1 - z0 - 0.1, M('#8d8a80', { metalness: 0.3, roughness: 0.6 }), bx, (seatY + floorY) / 2 - 0.02, (z0 + z1) / 2));
+      for (let k = 0; k < 6; k++) g.add(box(0.055, 0.025, z1 - z0, steel, bx - 0.17 + k * 0.068, seatY, (z0 + z1) / 2));
+    }
+    // 兩張白腳藍面的塑膠凳
+    for (const [x, z] of [[-0.25, L / 2 - 1.3], [0.05, L / 2 - 2.0]]) {
+      g.add(cyl(0.13, 0.17, 0.4, M('#e8e8e4'), x, floorY + 0.2, z, 14));
+      g.add(cyl(0.15, 0.15, 0.035, M('#2a4f7f'), x, floorY + 0.42, z, 18));
+    }
+    // 船尾不鏽鋼欄杆（兩側角落各一圈）、繫纜樁、竿座
+    for (const sx of [-1, 1]) {
+      const yR = gunY + 0.36, xa = sx * (inX + 0.02), xb = sx * 0.58;
+      const pts = [v3(xa, yR, L / 2 - 1.3), v3(xa, yR, L / 2 - 0.06), v3(xb, yR, L / 2 - 0.06)];
+      g.add(tube(pts, 0.016, steel, 24));
+      for (const p of [pts[0], v3(xa, yR, L / 2 - 0.65), pts[1], pts[2]]) g.add(cyl(0.013, 0.013, 0.36, steel, p.x, gunY + 0.18, p.z, 8));
+      g.add(box(0.05, 0.05, 0.22, steel, sx * (inX - 0.02), gunY + 0.07, L / 2 - 1.5));
+      g.add(cyl(0.025, 0.025, 0.3, steel, sx * (inX - 0.02), gunY + 0.1, L / 2 - 1.95, 10));
+    }
+    // 船尾角落的橘色浮球
+    const fb = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12), M('#e98a4f', { roughness: 0.5 }));
+    fb.position.set(inX - 0.15, gunY + 0.12, L / 2 - 0.25); g.add(fb);
+    // 硬頂後緣垂下的藍色遮陽布
+    g.add(box(cw + 0.12, 0.26, 0.03, M('#2f8fb0', { roughness: 0.9 }), 0, roofY - 0.12, roofZ + roofLen / 2 - 0.02));
+  } else {
+    // 168：灰色甲板、可掀的艙蓋、左舷有靠背的長椅、低矮船尾板
+    const hatchMat = M('#c4c8ca', { roughness: 0.95 });
+    for (const [x, z, w, d] of [[0.1, cr + 0.6, 0.55, 0.5], [0.1, cr + 1.15, 0.55, 0.45], [0.45, cr + 1.7, 0.5, 0.45]]) {
+      g.add(box(w, 0.012, d, hatchMat, x, floorY + 0.006, z));
+      g.add(box(0.06, 0.01, 0.03, steel, x, floorY + 0.016, z + d / 2 - 0.05));
+    }
+    const grey = M('#c7cbcd', { roughness: 0.7 });
+    const bz0 = cr + 0.35, bz1 = L / 2 - 0.35;
+    g.add(box(0.48, 0.42, bz1 - bz0, grey, -inX + 0.24, floorY + 0.21, (bz0 + bz1) / 2));
+    g.add(box(0.1, 0.45, bz1 - bz0, grey, -inX + 0.05, floorY + 0.62, (bz0 + bz1) / 2));
+    g.add(box(cw - 0.2, 0.42, 0.4, grey, 0.1, floorY + 0.21, L / 2 - 0.3));
+    // 船尾繫纜樁、舷緣黑黃警示帶
+    for (const sx of [-1, 1]) {
+      g.add(box(0.05, 0.05, 0.2, steel, sx * (inX - 0.02), gunY + 0.08, L / 2 - 0.3));
+      g.add(cyl(0.04, 0.04, 0.1, steel, sx * (inX - 0.02), gunY + 0.11, L / 2 - 0.3, 12));
+    }
+    const hz = decalTexture('hazard');
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.06), new THREE.MeshBasicMaterial({ map: hz }));
+    strip.rotation.x = -Math.PI / 2; strip.position.set(inX - 0.55, gunY + 0.056, L / 2 - 0.12); g.add(strip);
+  }
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.06, 8, 24), M('#e8682c'));
   ring.position.set(-cw / 2 + 0.05, gunY + 0.4, cr + 0.6); ring.rotation.y = Math.PI / 2; g.add(ring);
 
-  // ---------- 舷外機 ----------
-  const outboard = new THREE.Group();
-  const cowl = M(isS ? '#3d4249' : '#50565e', { roughness: 0.4 });
-  const top = new THREE.Mesh(new THREE.SphereGeometry(0.36, 20, 14), cowl);
-  top.scale.set(isS ? 1.0 : 0.85, 0.9, 1.25); top.position.set(0, gunY + 0.35, 0.35); outboard.add(top);
-  outboard.add(box(isS ? 0.46 : 0.4, 0.45, 0.62, cowl, 0, gunY + 0.02, 0.35));
-  outboard.add(box(0.18, 1.0, 0.24, M('#2e3236'), 0, gunY - 0.75, 0.38));
-  outboard.add(box(0.06, 0.32, 0.38, M('#2e3236'), 0, -0.4, 0.32)); // 尾鰭
-  outboard.add(box(0.3, 0.06, 0.12, M('#ced3d6'), 0, gunY + 0.32, 0.86)); // 外殼上的字牌（淺色）
-  outboard.position.set(0, 0, L / 2 + 0.08);
+  // ---------- 舷外機（Yamaha 四行程：圓弧整流罩、側面 250／115 字樣） ----------
+  const outboard = buildOutboard(isS ? 250 : 115, gunY);
+  outboard.position.set(0, 0, L / 2 + 0.06);
   g.add(outboard);
 
   // 艙內補光，避免從內側看頂棚一片黑
