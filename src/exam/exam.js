@@ -3,7 +3,8 @@
 
 import { ITEMS, poleReach } from './items.js';
 import { metrics, distP } from './geo.js';
-import { ITEM_NAMES } from '../course/route.js';
+import { releaseLine } from '../physics/world.js';
+import { ITEM_NAMES, FIRST_ITEM, LAST_ITEM } from '../course/route.js';
 
 export const PASS_SCORE = 70;
 
@@ -24,7 +25,7 @@ export function textVars(route, boat) {
 /**
  * @param {{mnemonics:object, mode?:string, startItem?:number, rand?:()=>number, waitRange?:[number,number]}} opts
  */
-export function createExam({ mnemonics, mode = 'exam', startItem = 0, rand = Math.random, waitRange = [10, 30] }) {
+export function createExam({ mnemonics, mode = 'exam', startItem = FIRST_ITEM, rand = Math.random, waitRange = [10, 30] }) {
   const ex = {
     mode, mnemonics, rand, waitRange,
     t: 0, cur: null, serial: 0, results: [], penalties: [], callouts: [], horns: [],
@@ -52,7 +53,7 @@ export function startExam(ex, w) {
   ex.t = 0; ex.results = []; ex.penalties = []; ex.callouts = []; ex.horns = []; ex.pendingHorns = [];
   ex.ended = false; ex.harshCount = 0; ex.prevGear = w.engine.gear; ex.prevPos = [w.vessel.x, w.vessel.y];
   if (ex.mode === 'free') { ex.cur = null; ex.phase = 'free'; return; }
-  beginItem(ex, w, ex.startItem || 0);
+  beginItem(ex, w, Math.min(LAST_ITEM, Math.max(FIRST_ITEM, ex.startItem ?? FIRST_ITEM)));
 }
 
 function makeCtx(ex, w, dt) {
@@ -98,6 +99,7 @@ export function callout(ex, w) {
   if (!text) { w.events.push({ type: 'callout', text: '（現在不用喊）', extra: true }); return false; }
   const st = ex.cur.steps[ex.cur.stepIdx];
   st.saidAt = ex.t;
+  if (st.release) releaseLine(w, st.release); // 喊「後纜收」「前纜收」→ 解開那條纜
   ex.callouts.push({ item: ex.cur.id, step: st.id, text, t: ex.t });
   if (st.say === '叭叭叭') { for (let i = 0; i < 3; i++) ex.pendingHorns.push(ex.t + i * 0.45); }
   else w.events.push({ type: 'callout', text });
@@ -127,8 +129,9 @@ export function examEvent(ex, w, ev) {
   if (ev.type === 'horn') ex.horns.push(ex.t);
   if (!ex.cur || ex.mode === 'free' || ex.phase !== 'run') return;
   const c = makeCtx(ex, w, 0);
-  // 離岸：尾開 45° 之前船頭靠著碰墊轉是正常動作，輕碰（0.5 m/s 以下）不算碰撞
-  const fenderPivot = ex.cur.id === 1 && ev.target === 'dock' && ev.speed < 0.5 && ex.cur.stepIdx <= 1;
+  // 離岸：前纜還綁著、船頭靠著碰墊轉是正常動作，輕碰（0.5 m/s 以下）不算碰撞
+  const bowOn = w.lines?.find((l) => l.which === 'bow')?.attached;
+  const fenderPivot = ex.cur.id === 1 && ev.target === 'dock' && ev.speed < 0.5 && (bowOn || ex.cur.stepIdx <= 2);
   if (ev.type === 'collision' && ev.speed >= 0.3 && !fenderPivot) {
     const what = ev.target === 'dock' ? '碼頭' : ev.target === 'mob' ? '搜救球' : ev.target === 'boat' ? '停泊的船' : '浮球';
     c.pen(5, `碰撞${what} ${ev.speed.toFixed(1)} m/s`, `hit${ev.target}${Math.floor(ex.t / 3)}`);
@@ -183,9 +186,11 @@ function finishItem(ex, w, c) {
   ex.results.push(res);
   c.examiner('done');
   w.events.push({ type: 'itemDone', item: it.id, result: res });
-  if (it.id === 9 || ex.mode === 'single') {
+  if (it.id >= LAST_ITEM || ex.mode === 'single') {
     ex.phase = 'done';
-    if (it.id === 9 || ex.mode === 'single') endExam(ex, w);
+    // 靠岸完成：繫纜，考試結束
+    if (it.id === LAST_ITEM && c.M.dockDist < 2) w.moored = true;
+    endExam(ex, w);
   } else {
     ex.phase = 'between';
     ex.nextAt = ex.t + (it.id === 6 ? 0 : 1.2); // 直線加速完成後要立刻自己減速

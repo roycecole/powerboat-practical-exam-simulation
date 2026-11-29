@@ -472,5 +472,5 @@ export function buildBoat(boat, key) {
 
   const eye = new THREE.Vector3(helmX, floorY + boat.helmEye.z, conZ + 0.74);
   const aimRef = isS ? new THREE.Vector3(0, gunY + 0.1, -L / 2) : tachMesh.position.clone();
-  return { group: g, eye, wheel, lever, outboard, tach, aimRef };
+  return { group: g, eye, wheel, lever, outboard, tach, aimRef, gunY };
 }

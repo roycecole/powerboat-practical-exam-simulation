@@ -37,6 +37,9 @@ function arcTurn(c, r, h0, dh) {
 }
 
 export const ITEM_NAMES = ['開始', '離岸', '直線倒車', 'S 型', '90 度轉向（一）', '90 度轉向（二）', '直線加速', '人員收救', '靠岸', '結束'];
+// 實際考試從離岸開始、靠岸結束（開始、結束兩項只留在資料裡，不列入考試）
+export const FIRST_ITEM = 1, LAST_ITEM = 8;
+export const EXAM_ITEMS = ITEM_NAMES.map((_, i) => i).filter((i) => i >= FIRST_ITEM && i <= LAST_ITEM);
 
 /**
  * @param {'ebb'|'flood'} tide

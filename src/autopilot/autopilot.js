@@ -100,18 +100,28 @@ const HANDLERS = {
   // 1 離岸
   1(ap, w, ex, M) {
     const shore = -w.route.m, v = ap.v;
-    if (ap.ph === 'start') phase(ap, 'pivot');
+    const bowLine = w.lines.find((l) => l.which === 'bow');
+    const stepId = ex.cur.steps[ex.cur.stepIdx]?.id;
+    if (ap.ph === 'start') phase(ap, 'lines');
+    if (ap.ph === 'lines') {
+      // 先喊「後纜收」（自動喊話），後纜解開才進檔
+      go(ap, 'N'); steer(w, 0);
+      if (ex.cur.stepIdx >= 1) phase(ap, 'pivot');
+      return;
+    }
     if (ap.ph === 'pivot') {
       // 向岸舵、進檔不加油（水流大時加一點油）
       // 尾開太慢（水流、風壓住）就慢慢加一點油
-      const k = Math.max(0, Math.floor((ap.t - ap.tPh - 6) / 2));
+      const k = Math.max(0, Math.floor((ap.t - ap.tPh - 3) / 1.5)); // 前纜拉住船頭，可以早一點補油
       go(ap, 'D', k > 0 ? Math.min(1400, w.boat.idleRpm + 100 * k) : 0);
       // 先半舵讓船頭輕輕靠上碰墊，再打滿
       steer(w, shore * (ap.t - ap.tPh < 4 ? 1.2 : 3));
-      if (M.dockAngle >= 46) phase(ap, 'neutral');
+      // 尾開超過 45 度會自動喊「前纜收」；前纜解開了才空檔準備倒車
+      if (!bowLine?.attached && M.dockAngle >= 45) phase(ap, 'neutral');
+      else if (!bowLine && M.dockAngle >= 46) phase(ap, 'neutral');
     } else if (ap.ph === 'neutral') {
       go(ap, 'N'); steer(w, 0);
-      if (Math.abs(w.controls.wheel) < 0.1 && w.engine.gear === 'N' && ap.t - ap.tPh > 0.8) { callout(ex, w); phase(ap, 'horn'); }
+      if (stepId === 'horn' && Math.abs(w.controls.wheel) < 0.1 && w.engine.gear === 'N' && ap.t - ap.tPh > 0.8) { callout(ex, w); phase(ap, 'horn'); }
     } else if (ap.ph === 'horn') {
       go(ap, 'N'); steer(w, 0);
       if (ap.t - ap.tPh > 1.6) { v.revStart = M.pos; v.revH = w.vessel.h; phase(ap, 'rev'); }
@@ -170,20 +180,32 @@ const HANDLERS = {
 
   // 6 直線加速
   6(ap, w, ex, M) {
-    const pts = (ap.v.pts ||= segPts(w.route, 6)), v = ap.v;
-    if (ap.ph === 'start') phase(ap, 'align');
-    if (ap.ph === 'align') {
-      // 先慢速把船頭對準最高大樓，穩住 1 秒才加速
-      const err = angleDiff(w.vessel.h, bearing(M.bow, w.route.obj.tower));
-      go(ap, 'D', 1100);
-      steer(w, clamp(err / 6 - 0.3 * w.vessel.r * R2D, -3, 3));
-      const steady = Math.abs(err) <= 2.5 && Math.abs(w.vessel.r * R2D) < 1.5 && ex.cur.stepIdx >= 1;
-      v.steadyT = steady ? (v.steadyT || 0) + 1 / 120 : 0;
-      if (v.steadyT >= 1.0) { phase(ap, 'go'); ap.idx = nearest(pts, M.pos, 0); }
+    // 直線加速：先回到加速航道（與搜救球保持 30 m）、船頭對準最高大樓，穩住才加油；加速中一路保持直線
+    const o = w.route.obj, v = ap.v, hL = o.accelH, sL = sv(hL);
+    const e = (M.pos[0] - o.M[0]) * sL[0] + (M.pos[1] - o.accelY) * sL[1];   // 偏離加速航道（右舷為正）
+    const eDot = M.vg[0] * sL[0] + M.vg[1] * sL[1];
+    const lineH = (look) => norm(hL - clamp(Math.atan2(e + 3 * eDot, look) * R2D, -35, 35));
+    const hold = (hT, k = 9, d = 0.14) => steer(w, clamp(angleDiff(w.vessel.h, hT) / k - d * w.vessel.r * R2D, -3, 3));
+    if (ap.ph === 'start') phase(ap, 'line');
+    if (ap.ph === 'line') {
+      go(ap, 'D', rpmForSpeed(w.boat, 5));
+      hold(lineH(15));
+      if (Math.abs(e) < 3 && Math.abs(angleDiff(w.vessel.h, hL)) < 8) phase(ap, 'align');
       return;
     }
+    if (ap.ph === 'align') {
+      // 慢速把船頭對準最高大樓，穩住 1 秒才加速
+      const err = angleDiff(w.vessel.h, bearing(M.bow, o.tower));
+      go(ap, 'D', 1100);
+      hold(norm(w.vessel.h + err), 6, 0.3);
+      const steady = Math.abs(err) <= 2.5 && Math.abs(w.vessel.r * R2D) < 1.5 && ex.cur.stepIdx >= 1;
+      v.steadyT = steady ? (v.steadyT || 0) + 1 / 120 : 0;
+      if (v.steadyT >= 1.0) phase(ap, 'go');
+      return;
+    }
+    // 加速中：看遠一點、舵打小一點，保持直線
     go(ap, 'D', rpmForSpeed(w.boat, w.boat.vAccelKn + 1.2));
-    follow(ap, w, pts, { look: Math.max(25, M.sog * 3) });
+    hold(lineH(Math.max(40, M.sog * 5)), 12, 0.3);
   },
 
   // 7 人員收救

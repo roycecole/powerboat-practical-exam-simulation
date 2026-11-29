@@ -10,9 +10,10 @@
       { "id": "report", "text": "報告開始", "say": "報告，準備開始" }
     ]},
     { "id": 1, "name": "離岸", "src": "口訣", "steps": [
-      { "id": "shoreWheel", "text": "向岸舵（{shore}）、進檔不加油（水流大可以加一點油）" },
-      { "id": "stern45", "text": "尾開 45 度" },
-      { "id": "horn", "text": "空檔、回正舵，說「叭叭叭」", "say": "叭叭叭" },
+      { "id": "sternLine", "text": "喊「後纜收」（船尾纜繩解開）", "say": "後纜收", "release": "stern" },
+      { "id": "shoreWheel", "text": "向岸舵（{shore}）、進檔不加油：前纜還綁著，船頭頂住碼頭、船尾往外開（水流大可以加一點油）" },
+      { "id": "stern45", "text": "尾開超過 45 度，喊「前纜收」", "say": "前纜收", "sayAfter": true, "release": "bow" },
+      { "id": "horn", "text": "前纜收完：空檔、回正舵，說「叭叭叭」", "say": "叭叭叭" },
       { "id": "rev1800", "text": "倒車加油 1800 rpm" },
       { "id": "shoreWheel2", "text": "倒退約 10 公尺 → 向岸舵（{shore}）" },
       { "id": "parallel", "text": "快跟碼頭平行 → 回正舵" },

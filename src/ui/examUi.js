@@ -1,7 +1,7 @@
 // 考試畫面：口訣卡（目前科目、步驟、計時、扣分）、考官與考生字幕、喊話鈕與竿子鈕的狀態。
 
 import { examView } from '../exam/exam.js';
-import { ITEM_NAMES } from '../course/route.js';
+import { ITEM_NAMES, EXAM_ITEMS } from '../course/route.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -14,7 +14,7 @@ export function createExamUi({ speech, toast }) {
     capEx: $('capExaminer'), capSelf: $('capSelf'),
     btnSay: $('btnSay'), sayText: $('sayText'), btnPole: $('btnPole'),
   };
-  el.dots.innerHTML = ITEM_NAMES.map((n, i) => `<i data-i="${i}" title="${i} ${esc(n)}"></i>`).join('');
+  el.dots.innerHTML = EXAM_ITEMS.map((i) => `<i data-i="${i}" title="${i} ${esc(ITEM_NAMES[i])}"></i>`).join('');
   let lastKey = '', capExT = 0, capSelfT = 0;
 
   function showCaption(which, text) {

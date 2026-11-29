@@ -1,15 +1,15 @@
 // 模擬執行器：把物理世界、考試流程、自動駕駛串成同一個步驟。瀏覽器與 Node 測試共用。
 
-import { createWorld, resetWorld, step, DT } from '../physics/world.js';
+import { createWorld, resetWorld, step, attachLines, DT } from '../physics/world.js';
 import { createExam, startExam, updateExam, examEvent } from '../exam/exam.js';
 import { createAutopilot, updateAutopilot } from '../autopilot/autopilot.js';
-import { itemStartPose } from '../course/route.js';
+import { itemStartPose, FIRST_ITEM, LAST_ITEM } from '../course/route.js';
 import { rng } from '../util/math.js';
 
 // 自動示範時每個科目的最長時間（秒），超過就修正到下一科起點，避免卡住
 export const DEMO_LIMIT = [20, 90, 150, 180, 90, 90, 120, 300, 450, 30];
 
-export function createSim({ boats, course, mnemonics, boatKey = 'strategy', env = {}, mode = 'exam', startItem = 0, seed = 1 }) {
+export function createSim({ boats, course, mnemonics, boatKey = 'strategy', env = {}, mode = 'exam', startItem = FIRST_ITEM, seed = 1 }) {
   const rand = rng(seed);
   const world = createWorld({ boats, course, boatKey, env: { seed, ...env } });
   const exam = createExam({ mnemonics, mode, startItem, rand, waitRange: mode === 'demo' ? [6, 10] : [10, 30] });
@@ -27,6 +27,8 @@ export function restart(sim, { mode = sim.mode, startItem = sim.startItem, boatK
   const p = itemStartPose(w.route, startItem);
   Object.assign(w.vessel, { x: p.x, y: p.y, h: p.h, u: 0, v: 0, r: 0 });
   w.moored = startItem <= 1;
+  // 考試從泊位開始：前纜、後纜都綁著（自由航行不綁）
+  if (startItem <= 1 && mode !== 'free') attachLines(w);
   w.controls.wheelTarget = null;
   sim.exam = createExam({ mnemonics: sim.mnemonics, mode: mode === 'demo' ? 'exam' : mode, startItem, rand: sim.rand, waitRange: mode === 'demo' ? [6, 10] : [10, 30] });
   sim.exam.isDemo = mode === 'demo';
@@ -42,6 +44,7 @@ export function jumpToItem(sim, id) {
   const p = itemStartPose(w.route, id);
   Object.assign(w.vessel, { x: p.x, y: p.y, h: p.h, u: 0, v: 0, r: 0 });
   w.controls.lever = 0; w.controls.wheel = 0; w.controls.wheelTarget = null;
+  w.lines = []; w.moored = false;
   // 引擎回到空檔怠速、清掉換檔紀錄，避免被判「換檔過快」
   Object.assign(w.engine, { gear: 'N', pending: null, engageTimer: 0, rpm: w.boat.idleRpm, lastGear: null, neutralSince: -Infinity });
   ex.startItem = id;
@@ -62,7 +65,7 @@ export function simStep(sim, dt = DT) {
   for (let i = n0; i < w.events.length; i++) examEvent(ex, w, w.events[i]);
   if (sim.mode === 'demo' && ex.cur && !ex.ended && ex.phase === 'run' && ex.cur.age > DEMO_LIMIT[ex.cur.id]) {
     const next = ex.cur.id + 1;
-    if (next <= 9) jumpToItem(sim, next);
+    if (next <= LAST_ITEM) jumpToItem(sim, next);
   }
 }
 

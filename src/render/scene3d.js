@@ -92,6 +92,14 @@ export function createScene3D(canvas, course) {
     scene.add(courseGroup);
   }
   let buoyMeshes = [];
+  // 前纜、後纜（白色纜繩）
+  // 每條 12 段細圓柱（直徑約 2.5 cm），每幀更新位置
+  const ropeMat = std('#efeadb', { roughness: 0.9 });
+  const ropes = [0, 1].map(() => {
+    const m = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.013, 0.013, 1, 6), ropeMat, 12);
+    m.frustumCulled = false; m.visible = false; scene.add(m); return m;
+  });
+  const ropeTmp = new THREE.Object3D(), ropeA = new THREE.Vector3(), ropeB = new THREE.Vector3(), ropeUp = new THREE.Vector3(0, 1, 0);
 
   // 本船
   let boatParts = null, boatKey = null;
@@ -135,14 +143,35 @@ export function createScene3D(canvas, course) {
 
     // 船姿：浪的起伏、速度造成的船頭上揚、轉彎側傾（純視覺）
     const kn = Math.abs(s.u) / KN;
-    const hump = kn < 4 ? kn / 4 * 1.5 : kn < 14 ? 1.5 + (kn - 4) / 10 * 3 : Math.max(1.5, 4.5 - (kn - 14) * 0.25);
+    // 保持直線平衡前進：船頭上揚、轉彎側傾、浪的晃動都壓小，第一人稱地平線穩定
+    const hump = kn < 4 ? kn / 4 * 0.8 : kn < 14 ? 0.8 + (kn - 4) / 10 * 1.4 : Math.max(0.8, 2.2 - (kn - 14) * 0.12);
     const g = boatParts.group;
-    g.position.copy(V(s.x, s.y, 0.04 * Math.sin(t * 1.6) + 0.02 * Math.sin(t * 2.7)));
+    g.position.copy(V(s.x, s.y, 0.015 * Math.sin(t * 1.6) + 0.008 * Math.sin(t * 2.7)));
     g.rotation.order = 'YXZ';
     g.rotation.y = -s.h * D2R;
-    g.rotation.x = (hump + 0.4 * Math.sin(t * 1.3)) * D2R;
-    g.rotation.z = clamp(-s.r * s.u * 1.6, -8, 8) * D2R + 0.6 * Math.sin(t * 1.1) * D2R;
+    g.rotation.x = (hump + 0.12 * Math.sin(t * 1.3)) * D2R;
+    g.rotation.z = clamp(-s.r * s.u * 0.6, -2.5, 2.5) * D2R + 0.15 * Math.sin(t * 1.1) * D2R;
     buoyMeshes.forEach((m, i) => { m.position.y = 0.05 + 0.04 * Math.sin(t * 1.8 + i); });
+
+    // 繫纜：碼頭繫纜樁到船上纜樁，鬆的時候往下垂，拉緊時接近直線
+    for (let i = 0; i < 2; i++) {
+      const l = world.lines?.[i], rope = ropes[i];
+      rope.visible = !!(l && l.attached);
+      if (!rope.visible) continue;
+      const f = [Math.sin(s.h * D2R), Math.cos(s.h * D2R)], st = [Math.cos(s.h * D2R), -Math.sin(s.h * D2R)];
+      const P = [s.x + f[0] * l.xb + st[0] * l.yb, s.y + f[1] * l.xb + st[1] * l.yb];
+      const span = Math.hypot(P[0] - l.A[0], P[1] - l.A[1]), sag = Math.max(0.05, (l.len - span) * 0.8 + 0.05);
+      const at = (u, out) => out.copy(V(l.A[0] + (P[0] - l.A[0]) * u, l.A[1] + (P[1] - l.A[1]) * u, 0.55 + (boatParts.gunY - 0.55) * u - sag * 4 * u * (1 - u)));
+      for (let k = 0; k < 12; k++) {
+        at(k / 12, ropeA); at((k + 1) / 12, ropeB);
+        const d = ropeB.clone().sub(ropeA), len = d.length();
+        ropeTmp.position.copy(ropeA).addScaledVector(d, 0.5);
+        ropeTmp.quaternion.setFromUnitVectors(ropeUp, d.normalize());
+        ropeTmp.scale.set(1, len, 1); ropeTmp.updateMatrix();
+        rope.setMatrixAt(k, ropeTmp.matrix);
+      }
+      rope.instanceMatrix.needsUpdate = true;
+    }
 
     // 方向盤、單桿、舷外機、轉速表
     boatParts.wheel.rotation.z = -controls.wheel * Math.PI * 2;

@@ -42,8 +42,9 @@ export const ITEMS = [
   {
     start(c) { c.it.v.revDist = 0; c.it.v.tN = -1; c.it.v.everD = false; },
     steps: {
+      sternLine: () => true,
       shoreWheel: (c) => c.wheel * c.shore >= 1.5 && c.gear === 'D',
-      stern45: (c) => c.M.dockAngle >= 40,
+      stern45: (c) => c.M.dockAngle >= 45,
       horn: (c) => c.gear === 'N' && Math.abs(c.wheel) < 0.3 && c.hornsSince(c.it.v.tN) >= 3,
       rev1800: (c) => c.gear === 'R' && Math.abs(c.rpm - 1800) <= 220,
       shoreWheel2: (c) => c.it.v.revDist >= 7 && c.wheel * c.shore >= 1.0,
@@ -53,6 +54,14 @@ export const ITEMS = [
     update(c) {
       const v = c.it.v;
       if (c.gear === 'D') v.everD = true;
+      // 纜繩：後纜沒收就進檔、前纜沒收就倒車、尾開不到 45 度就收前纜
+      const line = (k) => c.w.lines.find((l) => l.which === k);
+      if (c.gear === 'D' && line('stern')?.attached) c.pen(3, '後纜還沒收就進檔', 'sternline');
+      if (c.gear === 'R' && line('bow')?.attached) c.pen(5, '前纜還沒收就倒車', 'bowline');
+      if (line('bow') && !line('bow').attached && v.bowRelAngle == null) {
+        v.bowRelAngle = c.M.dockAngle;
+        if (v.bowRelAngle < 40) c.pen(2, `尾開只有 ${Math.round(v.bowRelAngle)} 度就收前纜`, 'bowearly');
+      }
       if (c.gear === 'N' && c.prevGear !== 'N') v.tN = c.t;
       if (c.gear === 'R' && c.prevGear !== 'R') {
         if (c.hornsSince(v.tN) < 3) c.pen(3, '倒車前沒有鳴笛三短聲', 'horn');

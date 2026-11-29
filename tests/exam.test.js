@@ -28,13 +28,15 @@ for (const boatKey of ['strategy', 's168']) {
     assert.ok(end, '要跑到結束');
     assert.equal(ev.filter((e) => e.type === 'demoFix').length, 0, '不應卡住跳科');
     assert.ok(end.score >= 95, `分數 ${end.score}，扣分：${ev.filter((e) => e.type === 'penalty').map((p) => p.reason).join('、')}`);
-    assert.equal(end.results.length, 10);
+    assert.equal(end.results.length, 8, '考試從離岸到靠岸共 8 科');
+    assert.equal(end.results[0].name, '離岸');
+    assert.equal(end.results.at(-1).name, '靠岸');
     // 每一科結束考官都說「科目完成」，靠岸前有「科目靠岸」
-    assert.equal(ev.filter((e) => e.type === 'examiner' && e.kind === 'done').length, 10);
+    assert.equal(ev.filter((e) => e.type === 'examiner' && e.kind === 'done').length, 8);
     assert.equal(ev.filter((e) => e.type === 'examiner' && e.kind === 'dock').length, 1);
     // 每科開始考官報科目名稱（靠岸除外，由「科目靠岸」開始）
     const starts = ev.filter((e) => e.type === 'examiner' && e.kind === 'start');
-    assert.equal(starts.length, 9);
+    assert.equal(starts.length, 7);
     assert.equal(starts.find((e) => e.item === 1).text, '科目離岸');
   });
 }
@@ -49,9 +51,9 @@ test('口訣代入：右靠時 S 型第 1 顆球在左舷', () => {
 test('喊話：不需要喊時按喊話只會提示，不會記錄', () => {
   const sim = createSim({ boats, course, mnemonics, boatKey: 'strategy', env: { tide: 'flood' }, mode: 'exam' });
   sim.ap.active = false;
-  for (let i = 0; i < 120 * 3; i++) simStep(sim); // 開始科目的口訣走到「報告」
+  simStep(sim); // 離岸第一步：喊「後纜收」
   const say = expectedSay(sim.exam, sim.world);
-  assert.equal(say, '報告，準備開始');
+  assert.equal(say, '後纜收');
   assert.equal(callout(sim.exam, sim.world), true);
   assert.equal(expectedSay(sim.exam, sim.world), null);
   assert.equal(callout(sim.exam, sim.world), false);
@@ -65,4 +67,21 @@ test('示範卡住跳科時引擎回到空檔，不被判換檔過快', () => {
   for (let i = 0; i < 120 * 5; i++) simStep(sim);
   assert.equal(sim.world.engine.lastGear === null || sim.world.engine.gear !== 'R', true);
   assert.equal(sim.exam.penalties.filter((p) => p.reason === '換檔過快').length, sim.exam.penalties.slice(0, before).filter((p) => p.reason === '換檔過快').length);
+});
+
+test('離岸：喊「後纜收」解開後纜；前纜沒收就倒車會被纜繩拉住並扣分', () => {
+  const sim = createSim({ boats, course, mnemonics, boatKey: 'strategy', env: { tide: 'flood', windKn: 0, currentKn: 0 }, mode: 'exam' });
+  sim.ap.active = false;
+  const w = sim.world;
+  assert.deepEqual(w.lines.map((l) => [l.which, l.attached]), [['bow', true], ['stern', true]]);
+  simStep(sim);
+  callout(sim.exam, w);
+  assert.equal(w.lines.find((l) => l.which === 'stern').attached, false);
+  assert.equal(w.lines.find((l) => l.which === 'bow').attached, true);
+  // 前纜還綁著就倒車：船尾只退得了一點點
+  const x0 = w.vessel.x;
+  w.controls.lever = -0.6;
+  for (let i = 0; i < 120 * 8; i++) simStep(sim);
+  assert.ok(Math.abs(w.vessel.x - x0) < 3, `被前纜拉住，只移動 ${Math.abs(w.vessel.x - x0).toFixed(1)} m`);
+  assert.ok(sim.exam.penalties.some((p) => p.reason === '前纜還沒收就倒車'));
 });

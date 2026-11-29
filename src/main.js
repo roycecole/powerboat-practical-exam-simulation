@@ -1,7 +1,7 @@
 // 進入點：第一人稱 3D、2D 空拍子畫面、觸控方向盤與單桿、陀螺儀、聲音、考試流程與自動示範。
 
 import { drainEvents, DT } from './physics/world.js';
-import { ITEM_NAMES } from './course/route.js';
+import { ITEM_NAMES, EXAM_ITEMS, FIRST_ITEM, LAST_ITEM } from './course/route.js';
 import { createSim, restart, simStep } from './sim/runner.js';
 import { callout, poleAttempt } from './exam/exam.js';
 import { createExamUi } from './ui/examUi.js';
@@ -43,7 +43,7 @@ async function main() {
   settings.speed = 1;
   const save = () => store.set('settings', settings);
 
-  const sim = createSim({ boats, course, mnemonics, boatKey: settings.boat, mode: 'demo', startItem: 0, seed: Date.now() % 100000,
+  const sim = createSim({ boats, course, mnemonics, boatKey: settings.boat, mode: 'demo', startItem: FIRST_ITEM, seed: Date.now() % 100000,
     env: { tide: settings.tide, currentKn: settings.currentKn, windFromDeg: settings.windFromDeg, windKn: settings.windKn, gustPct: settings.gustPct } });
   const world = sim.world;
   const map = createMap($('map'));
@@ -73,7 +73,8 @@ async function main() {
 
   // ---------- 面板 ----------
   const selStart = $('selStart');
-  selStart.innerHTML = ITEM_NAMES.map((n, i) => `<option value="${i}">${i} ${n}</option>`).join('');
+  settings.start = Math.min(LAST_ITEM, Math.max(FIRST_ITEM, Number(settings.start) || FIRST_ITEM));
+  selStart.innerHTML = EXAM_ITEMS.map((i) => `<option value="${i}">${i} ${ITEM_NAMES[i]}</option>`).join('');
   const statusPills = () => {
     $('stBoat').textContent = boats[settings.boat].name;
     $('stTide').textContent = settings.tide === 'flood' ? '右靠・漲潮' : '左靠・退潮';
@@ -85,7 +86,7 @@ async function main() {
   const scoreCard = createScoreCard();
   let track = [], trackT = -1, loopTimer = 0;
   const MODE_NAMES = { demo: '自動示範', exam: '全程考試', single: '單科練習', free: '自由航行' };
-  const startSession = (mode = settings.mode, startItem = mode === 'single' ? settings.start : mode === 'free' ? settings.start : 0) => {
+  const startSession = (mode = settings.mode, startItem = mode === 'single' || mode === 'free' ? settings.start : FIRST_ITEM) => {
     settings.mode = mode; save();
     clearTimeout(loopTimer);
     restart(sim, { mode, startItem, boatKey: settings.boat, tide: settings.tide });
@@ -246,7 +247,7 @@ async function main() {
   document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { homeSel.mode = b.dataset.mode; paintHome(); }));
   document.querySelectorAll('[data-env]').forEach((b) => b.addEventListener('click', () => { homeSel.env = b.dataset.env; paintHome(); }));
   $('homeBoat').value = settings.boat; $('homeTide').value = settings.tide;
-  $('homeItem').innerHTML = ITEM_NAMES.map((n, i) => `<option value="${i}">${i} ${n}</option>`).join('');
+  $('homeItem').innerHTML = EXAM_ITEMS.map((i) => `<option value="${i}">${i} ${ITEM_NAMES[i]}</option>`).join('');
   $('homeItem').value = String(settings.start);
   function openHome(open) {
     home.hidden = !open;
