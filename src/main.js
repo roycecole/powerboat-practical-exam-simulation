@@ -7,6 +7,8 @@ import { callout, poleAttempt } from './exam/exam.js';
 import { createExamUi } from './ui/examUi.js';
 import { createScoreCard } from './ui/scoreCard.js';
 import { createSpeech } from './audio/speech.js';
+import { createGamepad, GP_DEFAULT, GP_ACTIONS } from './input/gamepad.js';
+import { fetchLiveWind, WIND_SOURCE } from './net/liveWind.js';
 import { createMap } from './render/map2d.js';
 import { createHud } from './ui/hud.js';
 import { createFeedback } from './ui/feedback.js';
@@ -36,6 +38,7 @@ async function main() {
     mode: 'demo', loop: true, speed: 1, showCard: true, speech: true, envPreset: 'normal',
     ...saved,
   };
+  settings.gp = { ...GP_DEFAULT, ...(saved.gp || {}), buttons: { ...GP_DEFAULT.buttons, ...(saved.gp?.buttons || {}) } };
   settings.speed = 1;
   const save = () => store.set('settings', settings);
 
@@ -241,7 +244,7 @@ async function main() {
     settings.boat = $('homeBoat').value; settings.tide = $('homeTide').value; settings.start = Number($('homeItem').value);
     settings.envPreset = homeSel.env;
     if (PRESETS[homeSel.env]) Object.assign(settings, PRESETS[homeSel.env]);
-    else if (homeSel.env === 'live') applyLiveWind?.();
+    else if (homeSel.env === 'live') applyLiveWind();
     for (const [id, key] of [['inCur', 'currentKn'], ['inWd', 'windFromDeg'], ['inWs', 'windKn'], ['inWg', 'gustPct']]) { $(id).value = settings[key]; $(id).dispatchEvent(new Event('input')); }
     $('selBoat').value = settings.boat; $('selTide').value = settings.tide; selStart.value = String(settings.start);
     save();
@@ -254,7 +257,24 @@ async function main() {
   $('btnScAgain').addEventListener('click', () => reset());
   $('btnScHome').addEventListener('click', () => { scoreCard.hide(); openHome(true); });
   $('btnScDemo').addEventListener('click', () => startSession('demo'));
-  let applyLiveWind = null;
+  // ---------- 即時風況（Open-Meteo） ----------
+  const liveInfo = (w) => `${w.windKn} 節・來向 ${w.windFromDeg}°・陣風 ${w.gustKn} 節（${(w.time || '').slice(11, 16)}${w.stale ? '，離線用上次資料' : ''}）`;
+  async function applyLiveWind() {
+    try {
+      $('homeLive').textContent = '讀取中…';
+      const w = await fetchLiveWind(course.site.lat, course.site.lon);
+      Object.assign(settings, { windKn: Math.round(w.windKn), windFromDeg: Math.round(w.windFromDeg / 5) * 5, gustPct: Math.round(w.gustPct / 5) * 5 });
+      for (const [id, key] of [['inWd', 'windFromDeg'], ['inWs', 'windKn'], ['inWg', 'gustPct']]) { $(id).value = settings[key]; $(id).dispatchEvent(new Event('input')); }
+      save();
+      $('homeLive').textContent = liveInfo(w);
+      $('liveSrc').innerHTML = `<a href="${w.url}" target="_blank" rel="noopener">${WIND_SOURCE.name}</a>：${liveInfo(w)}`;
+      fb.toast(`已套用即時風況：${w.windKn} 節`, 'ok');
+    } catch (err) {
+      $('homeLive').textContent = '讀不到即時風況，改用一般';
+      fb.toast('讀不到即時風況：' + err.message, 'warn');
+    }
+  }
+  $('btnLiveWind').addEventListener('click', applyLiveWind);
   $('btnGyro').addEventListener('click', async () => {
     if (gyro.state.enabled) { gyro.disable(); $('btnGyro').setAttribute('aria-pressed', 'false'); fb.toast('陀螺儀已關閉'); return; }
     try { await gyro.enable(); $('btnGyro').setAttribute('aria-pressed', 'true'); fb.toast('陀螺儀已啟用，目前姿勢為水平'); } catch (err) { fb.toast(err.message, 'warn'); }
@@ -274,6 +294,55 @@ async function main() {
     onDrive: () => { if (sim.ap.active) takeOver(); },
   });
 
+  // ---------- 實體方向盤、手把 ----------
+  const gp = createGamepad({
+    onActivity: () => { if (sim.ap.active) takeOver(); },
+    onAction: (act) => {
+      if (act === 'horn') world.events.push({ type: 'horn' });
+      else if (act === 'say') doSay();
+      else if (act === 'pole') doPole();
+      else if (act === 'center') world.controls.centering = true;
+      else if (act === 'view') { const cur = scene?.view ?? 'front'; setView(VIEW_KEYS[(VIEW_KEYS.indexOf(cur) + 1) % VIEW_KEYS.length]); }
+      else if (act === 'pause') setPause(!paused);
+    },
+  });
+  Object.assign(gp.state, settings.gp, { buttons: { ...settings.gp.buttons } });
+  const saveGp = () => { settings.gp = { ...settings.gp, ...Object.fromEntries(Object.keys(GP_DEFAULT).map((k) => [k, gp.state[k]])), buttons: { ...gp.state.buttons } }; save(); };
+  {
+    const axisOpts = Array.from({ length: 8 }, (_, i) => `<option value="${i}">軸 ${i}</option>`).join('');
+    for (const id of ['gpSteerAxis', 'gpLeverAxis', 'gpGasAxis', 'gpBrakeAxis']) $(id).innerHTML = axisOpts;
+    const bind = (id, key, conv = (v) => v, prop = 'value') => { const el = $(id); el[prop] = gp.state[key]; el.addEventListener(prop === 'checked' ? 'change' : 'input', () => { gp.state[key] = conv(el[prop]); saveGp(); paintGp(); }); };
+    bind('gpEnabled', 'enabled', Boolean, 'checked');
+    bind('gpSteerMode', 'steerMode');
+    bind('gpSteerAxis', 'steerAxis', Number);
+    bind('gpSteerInvert', 'steerInvert', Boolean, 'checked');
+    bind('gpRange', 'steerRange', Number);
+    bind('gpLeverMode', 'leverMode');
+    bind('gpLeverAxis', 'leverAxis', Number);
+    bind('gpLeverInvert', 'leverInvert', Boolean, 'checked');
+    bind('gpGasAxis', 'gasAxis', Number);
+    bind('gpBrakeAxis', 'brakeAxis', Number);
+    const btnOpts = '<option value="-1">（不用）</option>' + Array.from({ length: 20 }, (_, i) => `<option value="${i}">按鍵 ${i}</option>`).join('');
+    $('gpButtons').innerHTML = Object.entries(GP_ACTIONS).map(([k, n]) => `<label class="field small"><span>${n}</span><select data-gpbtn="${k}">${btnOpts}</select></label>`).join('');
+    document.querySelectorAll('[data-gpbtn]').forEach((el) => { el.value = String(gp.state.buttons[el.dataset.gpbtn] ?? -1); el.addEventListener('change', () => { gp.state.buttons[el.dataset.gpbtn] = Number(el.value); saveGp(); }); });
+    $('btnGpReset').addEventListener('click', () => { Object.assign(gp.state, GP_DEFAULT, { buttons: { ...GP_DEFAULT.buttons } }); saveGp(); location.reload(); });
+  }
+  function paintGp() {
+    const s = gp.state;
+    $('gpStatus').textContent = s.connected ? `已連接：${s.id}` : '沒有偵測到方向盤或手把（接上後按任一個鍵）';
+    $('gpRangeRow').hidden = s.steerMode !== 'one';
+    $('gpLeverRow').hidden = s.leverMode !== 'axis';
+    $('gpPedalRow').hidden = s.leverMode !== 'pedals';
+  }
+  paintGp();
+  let gpPaintT = 0;
+  const gpLive = () => {
+    const s = gp.state;
+    $('gpAxes').innerHTML = s.axes.slice(0, 8).map((v, i) => `<span title="軸 ${i}"><i style="--v:${((v + 1) / 2).toFixed(3)}"></i>${i}</span>`).join('');
+    const pr = s.pressed.map((p, i) => (p ? i : null)).filter((i) => i != null);
+    $('gpPressed').textContent = pr.length ? `按下：${pr.join('、')}` : '';
+  };
+
   // 開啟時：背景先跑自動示範，前面蓋主選單
   startSession('demo');
   openHome(true);
@@ -287,6 +356,7 @@ async function main() {
     const running = !paused && !document.hidden && !scoreCard.open;
     if (running) {
       if (!sim.ap.active) gyro.apply(world, dt);
+      gp.apply(world, dt);
       // 自動示範可以 2×、4× 快轉
       acc += dt * (sim.ap.active ? settings.speed : 1);
       let n = 0;
@@ -297,7 +367,7 @@ async function main() {
     }
     fb.state.quiet = sim.ap.active;
     for (const ev of drainEvents(world)) {
-      fb.handle(ev); audio.handle(ev); examUi.handle(ev);
+      fb.handle(ev); audio.handle(ev); examUi.handle(ev); if (!sim.ap.active) gp.handle(ev);
       if (ev.type === 'examEnd') onExamEnd(ev);
     }
     audio.update(world);
@@ -307,6 +377,8 @@ async function main() {
     if (settings.aim && scene) { const x = scene.aimScreenX(world); aimLine.hidden = x == null; if (x != null) aimLine.style.left = x + 'px'; } else aimLine.hidden = true;
     hudT += dt;
     if (hudT > 0.08) { examUi.update(sim, hudT, { showCard: settings.showCard }); hudT = 0; hud.update(world); }
+    gpPaintT += dt;
+    if (gpPaintT > 0.25 && panel.classList.contains('open')) { gpPaintT = 0; paintGp(); gpLive(); }
   }
   function frame(now) { tick(now); requestAnimationFrame(frame); }
   function onExamEnd(ev) {

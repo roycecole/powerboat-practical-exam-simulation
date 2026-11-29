@@ -140,6 +140,23 @@
         <button type="button" class="btn small" data-preset="ne">東北季風強風</button>
       </div>
 
+      <button type="button" class="btn small" id="btnLiveWind">套用美堤碼頭即時風況</button>
+      <p class="note" id="liveSrc">風況來源：Open-Meteo（按上面按鈕讀取）</p>
+
+      <h3>實體方向盤／手把</h3>
+      <p class="note" id="gpStatus">沒有偵測到方向盤或手把</p>
+      <label class="check"><input type="checkbox" id="gpEnabled" checked> 使用方向盤／手把</label>
+      <label class="field"><span>方向盤模式</span><select id="gpSteerMode"><option value="scaled">比例（打到底＝滿舵 3 圈）</option><option value="one">1：1（實際角度）</option><option value="rate">速率（手把搖桿）</option></select></label>
+      <label class="field"><span>轉向軸</span><select id="gpSteerAxis"></select></label>
+      <label class="check"><input type="checkbox" id="gpSteerInvert"> 轉向反向</label>
+      <div id="gpRangeRow"><label class="range"><span>方向盤總角度（度）</span><input type="range" id="gpRange" min="180" max="1080" step="30"></label></div>
+      <label class="field"><span>單桿</span><select id="gpLeverMode"><option value="none">不用（觸控或鍵盤）</option><option value="axis">一個軸（前進／倒車）</option><option value="pedals">油門＋煞車踏板</option></select></label>
+      <div id="gpLeverRow"><label class="field"><span>單桿軸</span><select id="gpLeverAxis"></select></label><label class="check"><input type="checkbox" id="gpLeverInvert"> 單桿反向</label></div>
+      <div id="gpPedalRow"><label class="field"><span>油門踏板軸</span><select id="gpGasAxis"></select></label><label class="field"><span>煞車（倒車）踏板軸</span><select id="gpBrakeAxis"></select></label></div>
+      <div class="gpaxes" id="gpAxes"></div><p class="note" id="gpPressed"></p>
+      <div class="gpbtns" id="gpButtons"></div>
+      <button type="button" class="btn small" id="btnGpReset">方向盤設定回預設</button>
+
       <h3>陀螺儀方向盤</h3>
       <p class="note" id="gyroNote">手機橫拿，像方向盤一樣左右轉。需要 HTTPS。</p>
       <label class="field"><span>模式</span>
@@ -175,6 +192,7 @@
           <li><a href="https://maps.app.goo.gl/giGL2tTwa5TpqT8G8" target="_blank" rel="noopener">Google 地圖・美堤碼頭</a>（25.075395, 121.556556）</li>
           <li><a href="https://sup.miario.com/spots/dajia/" target="_blank" rel="noopener">划水預報・大佳河濱公園</a>（潮汐、風況）</li>
           <li><a href="https://www.youtube.com/live/fP4ecxfsJos" target="_blank" rel="noopener">YouTube・大佳河濱公園即時影像</a></li>
+          <li><a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener">Open-Meteo</a>（即時風速、風向、陣風）</li>
           <li><a href="https://threejs.org/" target="_blank" rel="noopener">Three.js</a>（3D 繪圖，由 jsDelivr 載入）</li>
           <li>考場動線、口訣：動力小船駕訓班學習者提供</li>
         </ul>

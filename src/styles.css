@@ -258,3 +258,11 @@ kbd { font-family: var(--font-mono); font-size: 11px; border: 1px solid var(--li
 @media (max-width: 760px) { .scgrid { grid-template-columns: 1fr; } .scright { min-height: 240px; } }
 
 @media (prefers-reduced-motion: reduce) { .toast, .hitframe.on { animation-duration: .01s; } .panel { transition: none; } }
+
+/* 方向盤設定：各軸即時數值 */
+.gpaxes { display: flex; gap: 4px; flex-wrap: wrap; }
+.gpaxes span { display: grid; gap: 2px; font: 10px var(--font-mono); color: var(--muted); justify-items: center; }
+.gpaxes i { width: 30px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--route) calc(var(--v) * 100%), var(--line) 0); }
+.gpbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.field.small select { font-size: 12px; padding: 3px 6px; }
+#gpRangeRow[hidden], #gpLeverRow[hidden], #gpPedalRow[hidden] { display: none; }
