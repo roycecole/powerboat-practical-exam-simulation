@@ -26,7 +26,7 @@ async function main() {
   const saved = store.get('settings', {});
   const settings = {
     boat: 'strategy', tide: course.defaultTide, currentKn: 0.8, windFromDeg: 45, windKn: 8, gustPct: 20,
-    orient: 'north', showRoute: true, vibrate: true, start: 0, aim: false,
+    orient: 'north', showRoute: true, showMap: false, vibrate: true, start: 0, aim: false,
     gyroMode: 'rate', gyroSens: 1, gyroInvert: null, volume: 70, sndEngine: true, sndAmb: true, sndSfx: true, sound: false,
     ...saved,
   };
@@ -137,6 +137,16 @@ async function main() {
       if (!document.fullscreenElement) { await document.documentElement.requestFullscreen(); await screen.orientation?.lock?.('landscape'); } else await document.exitFullscreen();
     } catch { fb.toast('這個瀏覽器不支援全螢幕或鎖定橫向'); }
   });
+  // 2D 空拍子畫面：預設隱藏，模擬實際考試只看第一人稱
+  const applyMap = () => {
+    $('stage').classList.toggle('nomap', !settings.showMap);
+    $('btnMap').setAttribute('aria-pressed', String(settings.showMap));
+    $('chkShowMap').checked = settings.showMap;
+  };
+  const toggleMap = (on = !settings.showMap) => { settings.showMap = on; save(); applyMap(); };
+  applyMap();
+  $('btnMap').addEventListener('click', () => toggleMap());
+  $('chkShowMap').addEventListener('change', (e) => toggleMap(e.target.checked));
   $('btnMapBig').addEventListener('click', () => { const big = $('minimapBox').classList.toggle('big'); $('btnMapBig').textContent = big ? '縮小' : '放大'; $('btnMapBig').setAttribute('aria-pressed', String(big)); });
 
   // 螢幕常亮（駕駛時）
@@ -166,6 +176,7 @@ async function main() {
     zoom: (f) => { map.view.scale = Math.min(40, Math.max(0.6, map.view.scale * f)); },
     reset,
     horn: () => world.events.push({ type: 'horn' }),
+    toggleMap: () => toggleMap(),
     cycleView: () => { const cur = scene?.view ?? 'front'; setView(VIEW_KEYS[(VIEW_KEYS.indexOf(cur) + 1) % VIEW_KEYS.length]); },
   });
 
@@ -187,7 +198,7 @@ async function main() {
     for (const ev of drainEvents(world)) { fb.handle(ev); audio.handle(ev); }
     audio.update(world);
     scene?.update(world, paused ? 0 : dt);
-    map.render(world, trail);
+    if (settings.showMap) map.render(world, trail);
     hud.updateControls(world);
     if (settings.aim && scene) { const x = scene.aimScreenX(world); aimLine.hidden = x == null; if (x != null) aimLine.style.left = x + 'px'; } else aimLine.hidden = true;
     hudT += dt;
