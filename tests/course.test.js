@@ -67,7 +67,9 @@ for (const tide of ['flood', 'ebb']) {
     const b1 = o.buoys[0].p[0];
     const behind = (o.berth.x - b1) * dir;                // 負值＝在第 1 顆球後方
     assert.ok(behind < 0 && behind > -15, `泊位相對第 1 顆球 ${behind.toFixed(1)} m`);
-    assert.ok((o.revEnd[0] - o.E1[0]) * dir < -15, '直線倒車往 S 型的反方向退');
-    assert.ok((o.back[0] - o.revEnd[0]) * dir < 0, '後退點在倒車航道更後面');
+    assert.ok((o.back[0] - o.E1[0]) * dir < -15, '直線倒車往 S 型的反方向退');
+    assert.ok(Math.abs(o.back[1] - o.E1[1]) < 0.01, '直線倒車是一直線（後退點和起點同一條線）');
+    assert.ok(Math.hypot(S[0].x - o.back[0], S[0].y - o.back[1]) < 0.01, 'S 型從後退點出發');
+    assert.ok(S[12].y > o.back[1] + 2, 'S 型一開始先往外側（離開碼頭）出去');
   });
 }

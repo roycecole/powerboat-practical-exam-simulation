@@ -180,18 +180,20 @@ export function createScene3D(canvas, course) {
     } else {
       if (camera.parent !== g) g.add(camera);
       const eye = boatParts.eye.clone();
-      if (look.view === 'back') eye.z += 0.6; // 回頭看時站起轉身
+      const back = look.view === 'back';
+      // 回頭看：轉身站起、往船中心線靠，視線放平，才看得到船尾（舷外機）對著最高大樓
+      if (back) { eye.z += 0.6; eye.y += 0.15; eye.x *= 0.5; }
       camera.position.copy(eye);
-      camera.rotation.set(look.pitch + look.pitchOffset, look.yaw, 0);
+      camera.rotation.set((back ? -0.06 : look.pitch) + look.pitchOffset, look.yaw, 0);
     }
     renderer.render(scene, camera);
   }
 
   /** 對準輔助：船中心線正前方遠處在畫面上的 x（像素），看不到時回傳 null */
   function aimScreenX(world) {
-    if (look.view !== 'front' || !boatParts) return null;
-    const s = world.vessel;
-    const p = V(s.x + Math.sin(s.h * D2R) * 800, s.y + Math.cos(s.h * D2R) * 800, 2).project(camera);
+    if ((look.view !== 'front' && look.view !== 'back') || !boatParts) return null;
+    const s = world.vessel, k = look.view === 'back' ? -800 : 800; // 回頭看時：船尾中心線往後
+    const p = V(s.x + Math.sin(s.h * D2R) * k, s.y + Math.cos(s.h * D2R) * k, 2).project(camera);
     if (p.z > 1 || Math.abs(p.x) > 1) return null;
     return (p.x * 0.5 + 0.5) * width;
   }

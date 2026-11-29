@@ -17,7 +17,7 @@ export function textVars(route, boat) {
   return {
     R: route.turnR, U: route.awayDir, shore: route.shoreDir, off: route.offDir,
     sideIn: m === 1 ? '左' : '右', b1: m === 1 ? '右' : '左', b2: m === 1 ? '左' : '右',
-    left: m === 1 ? '' : '（左進）', v: String(boat.vAccelKn), aimSide: m === 1 ? '左' : '右',
+    left: m === 1 ? '' : '（左進）', v: String(boat.vAccelKn), aimSide: m === 1 ? '左' : '右', out: m === 1 ? '右' : '左',
   };
 }
 

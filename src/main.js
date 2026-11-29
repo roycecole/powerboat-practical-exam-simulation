@@ -36,7 +36,7 @@ async function main() {
     boat: 'strategy', tide: course.defaultTide, currentKn: 0.8, windFromDeg: 45, windKn: 8, gustPct: 20,
     orient: 'north', showRoute: true, showMap: false, vibrate: true, start: 0, aim: false,
     gyroMode: 'rate', gyroSens: 1, gyroInvert: null, volume: 70, sndEngine: true, sndAmb: true, sndSfx: true, sound: false,
-    mode: 'demo', loop: true, speed: 1, showCard: true, speech: true, envPreset: 'normal',
+    mode: 'demo', loop: true, speed: 1, showCard: true, speech: true, envPreset: 'normal', autoLook: true,
     ...saved,
   };
   settings.gp = { ...GP_DEFAULT, ...(saved.gp || {}), buttons: { ...GP_DEFAULT.buttons, ...(saved.gp?.buttons || {}) } };
@@ -202,7 +202,18 @@ async function main() {
   // ---------- 視角、觸控、陀螺儀 ----------
   const VIEW_KEYS = ['front', 'left', 'right', 'back', 'chase'];
   const setView = (v) => { scene?.setView(v); document.querySelectorAll('.views button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === v))); };
-  document.querySelectorAll('.views button').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+  document.querySelectorAll('.views button').forEach((b) => b.addEventListener('click', () => { lookBack = false; setView(b.dataset.view); }));
+  // 倒車時自動回頭看：離岸倒車加油之後、直線倒車整科；結束回到前方
+  let lookBack = false;
+  const revStep = (mnemonics.items[1].steps || []).findIndex((st) => st.id === 'rev1800');
+  function autoLookBack() {
+    if (!scene) return;
+    const ex = sim.exam, cur = ex.cur;
+    const want = settings.autoLook && scene.vr.state.mode === 'off' && cur && ex.phase === 'run' && !ex.ended
+      && (cur.id === 2 || (cur.id === 1 && world.engine.gear === 'R' && cur.stepIdx >= revStep));
+    if (want && !lookBack && scene.view === 'front') { lookBack = true; setView('back'); }
+    else if (!want && lookBack) { lookBack = false; if (scene.view === 'back') setView('front'); }
+  }
   attachWheel($('wheelSvg'), () => world, (grab) => { gyro.state.paused = grab; });
   attachLever($('leverTrack'), () => world, (ms) => { if (fb.state.vibrate) try { navigator.vibrate?.(ms); } catch { /* 忽略 */ } });
   $('btnCenter').addEventListener('click', () => { world.controls.centering = true; });
@@ -221,6 +232,7 @@ async function main() {
   $('btnCard').addEventListener('click', () => toggleCard());
   $('chkCard').addEventListener('change', (e) => toggleCard(e.target.checked));
   bindCheck('chkSpeech', 'speech', (v) => { speech.state.enabled = v; if (!v) speech.stop(); });
+  bindCheck('chkAutoLook', 'autoLook');
   if (!speech.state.supported) $('speechNote').textContent = '這個瀏覽器沒有語音合成，只顯示字幕。';
 
   // ---------- 主選單 ----------
@@ -413,7 +425,7 @@ async function main() {
     hud.updateControls(world);
     if (settings.aim && scene) { const x = scene.aimScreenX(world); aimLine.hidden = x == null; if (x != null) aimLine.style.left = x + 'px'; } else aimLine.hidden = true;
     hudT += dt;
-    if (hudT > 0.08) { examUi.update(sim, hudT, { showCard: settings.showCard }); hudT = 0; hud.update(world); }
+    if (hudT > 0.08) { examUi.update(sim, hudT, { showCard: settings.showCard }); hudT = 0; hud.update(world); autoLookBack(); }
     gpPaintT += dt;
     if (gpPaintT > 0.25 && panel.classList.contains('open')) { gpPaintT = 0; paintGp(); gpLive(); }
   }

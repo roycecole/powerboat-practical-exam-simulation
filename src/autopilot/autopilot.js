@@ -138,13 +138,22 @@ const HANDLERS = {
     const sB = sv(o.hB), fB = fv(o.hB);
     const e = (M.pos[0] - v.p0[0]) * sB[0] + (M.pos[1] - v.p0[1]) * sB[1];
     const eDot = M.vg[0] * sB[0] + M.vg[1] * sB[1];
-    const pastStraight = (M.pos[0] - o.revEnd[0]) * fB[0] + (M.pos[1] - o.revEnd[1]) * fB[1] < 0;
-    if (!pastStraight) steer(w, revWheel(w, norm(o.hB + 180 + clamp(3 * e + 6 * eDot, -20, 20))));
-    else follow(ap, w, (v.pts ||= segPts(w.route, 2)), { reverse: true, look: 9 }); // 直線段之後依路線退到後退點
+    // 倒退方向＝船尾看出去的最高大樓方向，再加上橫向偏差的小修正
+    const toTower = bearing(M.stern, o.tower);
+    const want = norm(toTower + clamp(2 * e + 5 * eDot, -12, 12));
     const remain = (M.pos[0] - o.back[0]) * fB[0] + (M.pos[1] - o.back[1]) * fB[1]; // 還要倒退多遠
+    const astern = -(M.vg[0] * fB[0] + M.vg[1] * fB[1]);                              // 往後退的速度
+    if (v.stopping || (remain < 4 + 4 * astern && astern > 0.3)) {
+      // 到後退點：進 D 把船停住，船頭保持方向；停住就空檔
+      v.stopping = true;
+      go(ap, astern > 0.15 ? 'D' : 'N', astern > 0.15 ? 1500 : 0);
+      steer(w, w.engine.gear === 'D' ? fwdWheel(w, o.hB) : 0);
+      return;
+    }
     if (remain > 24) go(ap, 'R', 1800);
-    else if (remain > 8 + 5 * M.sog) go(ap, 'R', 0);
-    else go(ap, 'N');
+    else go(ap, 'R', 1200); // 接近後退點仍保持一點油，舵才有效
+    // 倒車時舵效強：角速度阻尼加大避免左右擺
+    steer(w, clamp(-angleDiff(norm(w.vessel.h + 180), want) / 11 + 0.32 * w.vessel.r * R2D, -3, 3));
   },
 
   // 3 S 型

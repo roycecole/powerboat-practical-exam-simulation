@@ -69,7 +69,7 @@ export const ITEMS = [
     steps: {
       align: (c) => c.it.age > 0.8 && sternTowerErr(c) <= 4,
       fix: (c) => c.it.dist >= 20,
-      back: (c) => distP(c.M.pos, c.o.back) <= 8 && c.gear === 'N',
+      back: (c) => distP(c.M.pos, c.o.back) <= 8 && c.gear !== 'R' && c.M.sog < 0.5,
     },
     update(c) {
       const o = c.o, v = c.it.v, dir = Math.sign(o.revEnd[0] - o.E1[0]);
@@ -80,17 +80,22 @@ export const ITEMS = [
         if (dev > 2.5 && !v.off) { v.off = true; c.pen(3, `直線倒車偏離航道 ${dev.toFixed(1)} m`, 'dev' + Math.floor(c.it.age / 10)); }
         if (dev < 1.5) v.off = false;
       }
-      if (c.gear === 'D') c.pen(3, '直線倒車中途改前進檔', 'gearD');
+      // 中途改 D 扣分；到後退點附近短暫進 D 把船停住是正常動作
+      if (c.gear === 'D' && distP(c.M.pos, o.back) > 12) c.pen(3, '直線倒車中途改前進檔', 'gearD');
+      // 船尾要一直對著最高大樓（對齊之後偏超過 8° 扣分）
+      v.devT = c.it.stepIdx >= 1 && c.gear === 'R' && sternTowerErr(c) > 10 ? (v.devT || 0) + c.dt : 0;
+      if (v.devT > 1.5) c.pen(2, `倒車時船尾偏離目標 ${Math.round(sternTowerErr(c))}°`, 'towerdev');
       if ((c.s.x - o.back[0]) * dir > 15 && !v.over) { v.over = true; c.pen(2, '沒在後退點停住', 'over'); }
     },
-    done: (c) => (distP(c.M.pos, c.o.back) <= 8 && c.gear !== 'R' && c.M.sog < 1.2) || c.it.v.over,
+    done: (c) => (distP(c.M.pos, c.o.back) <= 8 && c.gear !== 'R' && c.M.sog < 0.5) || c.it.v.over,
   },
 
   // 3 S 型
   {
     start(c) { c.it.v.n = 0; c.it.v.prevX = c.s.x; },
     steps: {
-      shift: (c) => c.gear === 'D' || c.it.age > 3,
+      prep: (c) => c.s.y >= c.o.revY + 6,                 // 往外側（離開碼頭）出去
+      shift: (c) => c.it.dist >= 30 || c.it.v.n >= 1,
       b1: (c) => c.it.v.n >= 1,
       b2: (c) => c.it.v.n >= 2,
       b3: (c) => c.it.v.n >= 3,

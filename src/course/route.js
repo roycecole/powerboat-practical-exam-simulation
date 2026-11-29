@@ -83,22 +83,22 @@ export function buildRoute(tide, boat, C) {
   cp(i1, [E1.x, E1.y], '快跟碼頭平行 → 回正舵'); cp(i1, [E1.x, E1.y], '對準最高大樓');
   i1.done = E1; i1.doneText = '船身與碼頭平行、船尾對準最高大樓';
 
-  // 2 直線倒車（末段倒退到浮球列高度的後退點）
+  // 2 直線倒車：船尾對準最高大樓，一路直線倒退到後退點（科目完成後才往外出去準備 S 型）
   const i2 = item(2, '口訣');
-  const bx = C.backX, revEnd = P(bx - 40, revY), back = P(bx, 28);
-  seg(i2, 'rev', posesFromPath(line([E1.x, E1.y], revEnd, 16), 'rev'), 6);
-  seg(i2, 'rev', posesFromPath(catmull([revEnd, P(bx - 28, revY + 1.5), P(bx - 18, 21.5), P(bx - 8, 27.3), back], 8), 'rev'), 4);
-  cp(i2, [E1.x + m * 4, revY], '對齊最高大樓（回頭看船尾）');
-  cp(i2, [(E1.x + revEnd[0]) / 2 + m * 4, revY], '偏了就修：打舵方向＝船尾轉向');
-  cp(i2, back, '倒退到後退點（浮球列高度），空檔');
-  i2.done = pose(back, hB); i2.doneText = '到達後退點';
+  const bx = C.backX, back = P(bx, revY), revEnd = back;
+  seg(i2, 'rev', posesFromPath(line([E1.x, E1.y], back, 22), 'rev'), 6);
+  cp(i2, [E1.x + m * 4, revY], '回頭看船尾，對齊最高大樓');
+  cp(i2, [(E1.x + back[0]) / 2, revY], '保持直線：偏了就修，打舵方向＝船尾轉向');
+  cp(i2, back, '倒退到後退點，空檔、停住');
+  i2.done = pose(back, hB); i2.doneText = '直線倒退到後退點';
 
-  // 3 S 型：第 1 顆從碼頭側通過
+  // 3 S 型：先往外側（離開碼頭）出去，再往碼頭側靠，第 1 顆從碼頭側通過
   const i3 = item(3, '草稿');
-  const sideIn = m === 1 ? '左' : '右', b1 = m === 1 ? '右' : '左', b2 = m === 1 ? '左' : '右';
-  const sPts = [[bx, 28], [bx - 20, 27], [62, 24.5], [44, 23.2], [30, 23], [15, 30], [0, 37], [-15, 30], [-30, 23], [-45, 24], [-52, 24]].map((p) => P(p[0], p[1]));
+  const sideIn = m === 1 ? '左' : '右', b1 = m === 1 ? '右' : '左', b2 = m === 1 ? '左' : '右', outDir = m === 1 ? '右' : '左';
+  const sPts = [[bx, revY], [bx - 10, revY + 3], [bx - 22, revY + 10], [bx - 36, 27.5], [62, 24.5], [44, 23.2], [30, 23], [15, 30], [0, 37], [-15, 30], [-30, 23], [-45, 24], [-52, 24]].map((p) => P(p[0], p[1]));
   seg(i3, 'fwd', posesFromPath(catmull(sPts, 10), 'fwd'), 10);
-  cp(i3, P(bx - 30, 26), `直線後退後，船往${sideIn}（碼頭側）靠`);
+  cp(i3, P(bx - 16, revY + 6), `科目完成後，往${outDir}（外側）出去準備 S 型`);
+  cp(i3, P(bx - 40, 26.5), `再往${sideIn}（碼頭側）靠，準備第 1 顆`);
   cp(i3, P(30, 23), `第 1 顆：球在${b1}舷${m === 1 ? '' : '（左進）'}，提早轉舵`);
   cp(i3, P(0, 37), `第 2 顆：球在${b2}舷（船走外側），過球就回舵`);
   cp(i3, P(-30, 23), `第 3 顆：球在${b1}舷，頂流往前出`);
