@@ -124,7 +124,9 @@ export function examEvent(ex, w, ev) {
   if (ev.type === 'horn') ex.horns.push(ex.t);
   if (!ex.cur || ex.mode === 'free' || ex.phase !== 'run') return;
   const c = makeCtx(ex, w, 0);
-  if (ev.type === 'collision' && ev.speed >= 0.3) {
+  // 離岸：尾開 45° 之前船頭靠著碰墊轉是正常動作，輕碰（0.5 m/s 以下）不算碰撞
+  const fenderPivot = ex.cur.id === 1 && ev.target === 'dock' && ev.speed < 0.5 && ex.cur.stepIdx <= 1;
+  if (ev.type === 'collision' && ev.speed >= 0.3 && !fenderPivot) {
     const what = ev.target === 'dock' ? '碼頭' : ev.target === 'mob' ? '搜救球' : ev.target === 'boat' ? '停泊的船' : '浮球';
     c.pen(5, `碰撞${what} ${ev.speed.toFixed(1)} m/s`, `hit${ev.target}${Math.floor(ex.t / 3)}`);
   }

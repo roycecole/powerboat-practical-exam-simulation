@@ -4,10 +4,10 @@
 const canVibrate = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
 
 export function createFeedback({ toasts, hitFrame }) {
-  const state = { vibrate: true };
+  const state = { vibrate: true, quiet: false }; // quiet：自動示範時不震動
   // 使用者還沒觸碰過畫面時瀏覽器會擋震動，先不呼叫
   const activated = () => !navigator.userActivation || navigator.userActivation.hasBeenActive;
-  const buzz = (pattern) => { if (state.vibrate && canVibrate && activated()) { try { navigator.vibrate(pattern); } catch { /* 不支援時忽略 */ } } };
+  const buzz = (pattern) => { if (state.vibrate && !state.quiet && canVibrate && activated()) { try { navigator.vibrate(pattern); } catch { /* 不支援時忽略 */ } } };
   const toast = (text, cls = '') => {
     const el = document.createElement('div');
     el.className = 'toast ' + cls;
