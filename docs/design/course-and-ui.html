@@ -1,0 +1,1231 @@
+<title>美佳碼頭模擬器設計稿</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<style>
+/* Layout：海圖風格單欄規劃頁。上半是依公尺比例繪製的互動場地圖（洋紅色航線＝海圖慣例，倒車段用虛線），下半是各裝置的駕駛畫面線框。 */
+:root{
+  --bg:#edf2f3; --panel:#ffffff; --ink:#14232a; --muted:#5a6a71; --line:#c8d4d8;
+  --water:#dbe9ef; --land:#e5dec6; --land-line:#b6aa88; --grid:#cadbe2; --grid-major:#b2c7d0;
+  --dock:#7a5a46; --pile:#e0b200; --current:#7ba4b6;
+  --route:#ad2a8d; --on-route:#ffffff; --route-band:rgba(173,42,141,.10);
+  --accent:#0b6a84; --on-accent:#ffffff; --buoy:#cf3a2b; --mob:#ec6a2e; --ok:#1f8a4c; --warn:#a86b12;
+  --boat:#ffffff;
+  --sky:#cbdbe4; --city:#a3b3bc; --tower:#73858f; --bank3d:#8da48d; --water3d:#7d99a4; --deck:#f3f4f1; --cabin:#2b3438;
+  --overlay:rgba(255,255,255,.88); --overlay-ink:#14232a; --wf-line:#7f8e95; --bezel:#1d2529;
+  --font-body:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Heiti TC",system-ui,sans-serif;
+  color-scheme:light;
+  --font-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+}
+:root[data-theme="dark"]{
+  --bg:#0e171b; --panel:#152228; --ink:#e1eaed; --muted:#93a4ab; --line:#2a3b43;
+  --water:#112f3b; --land:#29281f; --land-line:#4b4636; --grid:#173b49; --grid-major:#20495a;
+  --dock:#8f6c55; --pile:#d4a80f; --current:#3f7f97;
+  --route:#ea6ccf; --on-route:#1a0b17; --route-band:rgba(234,108,207,.13);
+  --accent:#4fc0dd; --on-accent:#08222b; --buoy:#ff6a5a; --mob:#ff8a4b; --ok:#4cc27e; --warn:#e0a74a;
+  --boat:#dde6e9;
+  --sky:#324650; --city:#4a5a63; --tower:#647782; --bank3d:#3c5244; --water3d:#23424e; --deck:#c8ccc6; --cabin:#0a0f12;
+  --overlay:rgba(16,28,34,.88); --overlay-ink:#e1eaed; --wf-line:#5f727b; --bezel:#05090b;
+  color-scheme:dark;
+}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.65}
+.page{max-width:1180px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 64px}
+h1,h2,h3,h4{text-wrap:balance;line-height:1.3}
+h1{font-size:clamp(26px,4.2vw,40px);font-weight:900;margin:.2em 0 .3em;letter-spacing:.02em}
+h2{font-size:clamp(21px,2.6vw,26px);font-weight:900;margin:0 0 14px;padding-top:14px;border-top:2px solid var(--ink)}
+h3{font-size:17px;font-weight:700;margin:28px 0 10px}
+p{margin:0 0 .8em}
+.eyebrow{font-family:var(--font-mono);font-size:12px;letter-spacing:.08em;color:var(--muted);margin:0}
+.lede{max-width:68ch;color:var(--muted)}
+.toc{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.toc a{font-size:14px;color:var(--ink);text-decoration:none;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:5px 14px}
+.toc a:hover,.toc a:focus-visible{border-color:var(--accent);outline:none}
+section{margin-top:44px}
+.num{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+a{color:var(--accent);text-underline-offset:2px}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* toolbar */
+.toolbar{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;margin:6px 0 10px}
+.tgroup{display:flex;align-items:center;gap:8px}
+.tlabel{font-size:12px;color:var(--muted);letter-spacing:.06em}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.seg button,.btn{font:inherit;font-size:13px;padding:6px 12px;border:0;background:transparent;color:var(--ink);cursor:pointer;line-height:1.4}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.btn{border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.btn.primary{background:var(--route);color:var(--on-route);border-color:var(--route);font-weight:700}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+select{font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 0}
+.chips button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 12px;cursor:pointer}
+.chips button .num{color:var(--route);font-weight:600;margin-right:4px}
+.chips button[aria-pressed="true"]{background:var(--route);border-color:var(--route);color:var(--on-route)}
+.chips button[aria-pressed="true"] .num{color:inherit}
+
+/* map */
+.map-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--water);margin-top:12px}
+#map{display:block;width:100%;min-width:820px;height:auto}
+@media (min-width:900px){#map{min-width:0}}
+.now{font-size:13px;color:var(--muted);margin:8px 2px 0;min-height:1.6em}
+.now b{color:var(--route)}
+.map-detail{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;margin-top:16px}
+@media (max-width:820px){.map-detail{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;min-width:0}
+.panel h3{margin:0 0 6px;font-size:18px}
+.badge{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.06em;border-radius:4px;padding:1px 7px;margin-left:8px;vertical-align:3px}
+.badge.assoc{background:var(--accent);color:var(--on-accent)}
+.badge.draft{border:1px solid var(--warn);color:var(--warn)}
+.meta{font-size:13px;color:var(--muted);margin-bottom:10px}
+.cps{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.cps li{display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;align-items:start}
+.cps .k{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--route);color:var(--route);font:600 12px/19px var(--font-mono);text-align:center;background:var(--panel)}
+.donebox{margin-top:12px;font-size:14px;display:flex;gap:8px;align-items:flex-start}
+.diamond{flex:none;width:12px;height:12px;background:var(--accent);transform:rotate(45deg);margin-top:6px}
+.legend{display:grid;gap:7px;font-size:13px}
+.legend div{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;align-items:center}
+.legend svg{width:44px;height:18px;display:block}
+.table-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:13.5px;min-width:760px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--muted);font-weight:500;letter-spacing:.05em;background:var(--bg)}
+tr:last-child td{border-bottom:0}
+td.num{white-space:nowrap}
+.two{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px}
+@media (max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+.two table{min-width:0}
+.assume ul{margin:0;padding-left:1.2em;display:grid;gap:6px;font-size:14px}
+.assume{border-left:3px solid var(--warn)}
+
+/* svg map classes */
+.m-water{fill:var(--water)} .m-land{fill:var(--land)} .m-landline{fill:none;stroke:var(--land-line)}
+.m-grid{stroke:var(--grid);fill:none} .m-grid.major{stroke:var(--grid-major)}
+.m-axis{fill:var(--muted);font-family:var(--font-mono)}
+.m-dock{fill:var(--dock)} .m-pile{fill:var(--pile)} .m-bollard{fill:var(--accent)}
+.m-cur{stroke:var(--current);fill:none;stroke-linecap:round}
+.m-band{fill:var(--route-band)}
+.m-route{fill:none;stroke:var(--route);stroke-linecap:round;stroke-linejoin:round}
+.m-route.dim{opacity:.26}
+.m-arrow{fill:var(--route)}
+.m-buoy-r{fill:var(--buoy)} .m-buoy-w{fill:var(--panel);stroke:var(--buoy)}
+.m-mob{fill:var(--mob);stroke:var(--ink)}
+.m-pole{fill:var(--ink)}
+.m-cp circle{fill:var(--panel);stroke:var(--route)} .m-cp text{fill:var(--route);font-family:var(--font-mono);font-weight:600}
+.m-done rect{fill:var(--accent)}
+.m-done.dim{opacity:.4}
+.m-lbl{fill:var(--ink);paint-order:stroke;stroke:var(--water);stroke-linejoin:round;font-family:var(--font-body)}
+.m-lbl.land{stroke:var(--land)} .m-lbl.muted{fill:var(--muted)} .m-lbl.route{fill:var(--route)}
+.m-hull{fill:var(--boat);stroke:var(--ink);stroke-linejoin:round} .m-cab{fill:var(--ink);opacity:.5} .m-ob{fill:var(--ink)}
+.m-ghost{opacity:.35}
+.m-dimline{stroke:var(--muted);fill:none}
+.m-back{stroke:var(--ink);fill:none}
+.m-wait{fill:var(--route-band);stroke:var(--route)}
+
+/* screens */
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px;margin:4px 0 8px}
+.flow span.node{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px}
+.flow span.node.main{border-color:var(--route);color:var(--route);font-weight:700}
+.flow .arr{color:var(--muted);font-family:var(--font-mono)}
+.frame{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:24px;align-items:start;margin-top:22px}
+.frame.portrait{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
+@media (max-width:860px){.frame,.frame.portrait{grid-template-columns:minmax(0,1fr)}}
+.frame h3{margin-top:0}
+.dev-scroll{overflow-x:auto;padding:12px 6px 14px}
+.device{background:var(--bezel);border-radius:22px;padding:10px;container-type:inline-size}
+.device.landscape{min-width:640px}
+.device.portrait{max-width:320px;margin:0 auto;border-radius:30px;padding:12px 9px}
+.device.desktop{min-width:680px;border-radius:10px;padding:8px 8px 20px}
+.screen{position:relative;aspect-ratio:var(--ar);overflow:hidden;border-radius:10px;background:var(--sky);font-size:var(--fs);line-height:1.35}
+.screen .fpv{position:absolute;inset:0;width:100%;height:100%}
+.ov{position:absolute;box-sizing:border-box;background:var(--overlay);color:var(--overlay-ink);border:1px solid var(--wf-line);border-radius:.6em;padding:.45em .6em}
+.ov.bare{background:transparent;border:0;padding:0}
+.ov.flat{border-radius:0;border-width:0 0 1px}
+.n{position:absolute;top:-.8em;left:-.8em;width:1.7em;height:1.7em;border-radius:50%;background:var(--route);color:var(--on-route);font:600 .85em/1.7em var(--font-mono);text-align:center;z-index:3;box-shadow:0 0 0 .15em var(--bg)}
+.ov .n{top:-.8em;left:-.8em}
+.tb{display:flex;align-items:center;gap:1em;height:100%;white-space:nowrap}
+.tb .sp{flex:1}
+.tb .ttl{font-weight:700}
+.dots{display:inline-flex;gap:.3em;vertical-align:middle}
+.dots i{width:.62em;height:.62em;border-radius:50%;background:var(--wf-line);display:block}
+.dots i.ok{background:var(--accent)} .dots i.cur{background:var(--route);box-shadow:0 0 0 .18em var(--route-band)}
+.pill{border:1px solid var(--wf-line);border-radius:1em;padding:.05em .7em;font-size:.9em}
+.mn h5{font-size:1em;margin:0 0 .35em;font-weight:700}
+.mn ol{margin:0;padding-left:1.4em;display:grid;gap:.15em}
+.mn li.ok{color:var(--muted);text-decoration:line-through}
+.mn li.cur{color:var(--route);font-weight:700}
+.mn .src{font-size:.8em;color:var(--muted);margin-top:.35em}
+.ex{background:var(--accent);color:var(--on-accent);border-color:transparent;font-weight:700;display:flex;align-items:center;justify-content:center;gap:.6em}
+.me{display:flex;align-items:center;justify-content:center;gap:.6em}
+.ex small,.me small{font-weight:500;opacity:.8;font-size:.85em}
+.hud{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.15em .7em;align-content:center;height:100%}
+.hud span{display:block;font-size:.78em;color:var(--muted)}
+.hud b{font-family:var(--font-mono);font-size:1.25em;font-weight:600;white-space:nowrap}
+.hud.col2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pills{display:flex;gap:.4em;height:100%;align-items:stretch}
+.pills span{flex:1;display:grid;place-items:center;border:1px solid var(--wf-line);border-radius:1em;background:var(--overlay);color:var(--overlay-ink)}
+.pills span.on{background:var(--overlay-ink);color:var(--bg)}
+.acts{display:flex;gap:.5em;justify-content:space-between;align-items:center;height:100%}
+.acts span{flex:1;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:var(--overlay);color:var(--overlay-ink);border:1px solid var(--wf-line);font-weight:700;max-height:100%}
+.acts span.off{opacity:.4}
+.acts.col{flex-direction:column}
+.acts.col span{aspect-ratio:auto;border-radius:1em;width:100%;padding:.25em 0}
+.wheelw{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:.3em}
+.wheelw svg{height:76%;max-width:100%;aspect-ratio:1}
+.wheelw .wl{background:var(--overlay);border:1px solid var(--wf-line);border-radius:1em;padding:.05em .7em;font-weight:700;white-space:nowrap}
+.w-rim{fill:none;stroke:var(--cabin);stroke-width:9} .w-rim2{fill:none;stroke:var(--overlay);stroke-width:2} .w-spoke{stroke:var(--cabin);stroke-width:6;stroke-linecap:round} .w-hub{fill:var(--cabin)} .w-top{fill:var(--route)}
+.leverw{display:flex;flex-direction:column;align-items:center;height:100%;gap:.3em}
+.leverw svg{flex:1;min-height:0;width:100%}
+.l-track{fill:var(--overlay);stroke:var(--wf-line)} .l-mark{fill:var(--overlay-ink);font-family:var(--font-mono);font-weight:600} .l-tick{stroke:var(--wf-line)} .l-handle{fill:var(--cabin);stroke:var(--overlay)} .l-hl{fill:var(--route)}
+.leverw .wl{background:var(--overlay);border:1px solid var(--wf-line);border-radius:1em;padding:.05em .5em;font-family:var(--font-mono);font-weight:600;white-space:nowrap}
+.mini{display:block;width:100%;height:100%;border-radius:.4em;background:var(--water)}
+.ov.mapbox{padding:.3em}
+.ov.mapbox .cap{position:absolute;right:.5em;top:.35em;font-size:.8em;background:var(--overlay);border-radius:.4em;padding:0 .4em}
+.kbd{font-family:var(--font-mono);font-size:.9em;border:1px solid var(--wf-line);border-radius:.3em;padding:0 .35em;background:var(--overlay)}
+.hint{display:flex;flex-wrap:wrap;gap:.3em 1em;align-items:center;height:100%}
+.sidepanel{position:absolute;background:var(--panel);border-left:1px solid var(--wf-line);color:var(--ink)}
+.solid{background:var(--panel);color:var(--ink)}
+.home{position:absolute;inset:0;background:var(--bg);color:var(--ink);padding:5% 6%;display:flex;flex-direction:column;gap:3.2%}
+.home h4{margin:0;font-size:1.55em;font-weight:900}
+.home .lab{font-size:.85em;color:var(--muted);margin-bottom:.3em}
+.home .grid2{display:grid;grid-template-columns:1fr 1fr;gap:.5em}
+.home .opt{background:var(--panel);border:1px solid var(--line);border-radius:.6em;padding:.5em .6em;position:relative}
+.home .opt.on{border-color:var(--route);box-shadow:inset 0 0 0 1px var(--route)}
+.home .opt b{display:block}
+.home .opt small{color:var(--muted);font-size:.82em;display:block}
+.home .segm{display:flex;border:1px solid var(--line);border-radius:.6em;overflow:hidden;background:var(--panel)}
+.home .segm span{flex:1;text-align:center;padding:.4em 0}
+.home .segm span.on{background:var(--ink);color:var(--bg)}
+.home .go{margin-top:auto;background:var(--route);color:var(--on-route);text-align:center;border-radius:.7em;padding:.7em 0;font-weight:900;font-size:1.15em}
+.home .note{font-size:.78em;color:var(--muted);text-align:center}
+.score{position:absolute;inset:0;display:grid;grid-template-columns:55% 45%;background:var(--bg);color:var(--ink)}
+.score .l{padding:3%;display:flex;flex-direction:column;gap:2%}
+.score .l .mini{flex:1;height:auto;border:1px solid var(--line)}
+.score .slider{height:.5em;border-radius:1em;background:var(--line);position:relative}
+.score .slider i{position:absolute;left:0;top:0;bottom:0;width:62%;border-radius:1em;background:var(--route)}
+.score .r{padding:3% 4% 3% 2%;display:flex;flex-direction:column;gap:.4em;overflow:hidden}
+.score .tot{display:flex;align-items:baseline;gap:.5em}
+.score .tot b{font:900 2.6em/1 var(--font-mono)}
+.score .row{display:grid;grid-template-columns:1.6em minmax(0,1fr) auto;gap:.5em;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:.5em;padding:.25em .5em}
+.score .row .k{font-family:var(--font-mono);color:var(--route);font-weight:600}
+.chip{font-size:.8em;border-radius:.4em;padding:0 .45em;white-space:nowrap}
+.chip.ok{background:var(--ok);color:var(--panel)} .chip.bad{background:var(--warn);color:var(--panel)}
+.wf-legend{margin:0;padding:0;list-style:none;display:grid;gap:8px;font-size:14px}
+.wf-legend li{display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;align-items:start}
+.wf-legend .k{width:22px;height:22px;border-radius:50%;background:var(--route);color:var(--on-route);font:600 12px/22px var(--font-mono);text-align:center}
+.wf-legend b{font-weight:700}
+.s-sky{fill:var(--sky)} .s-city{fill:var(--city)} .s-tower{fill:var(--tower)} .s-bridge{fill:none;stroke:var(--deck);stroke-width:.9} .s-cable{stroke:var(--buoy);stroke-width:.15;opacity:.8} .s-bdeck{fill:var(--city)}
+.s-bank{fill:var(--bank3d)} .s-water{fill:var(--water3d)} .s-glint{fill:var(--sky);opacity:.35}
+.s-buoy{fill:var(--mob)} .s-buoyw{fill:var(--deck);stroke:var(--buoy);stroke-width:.25}
+.s-deck{fill:var(--deck)} .s-rail{fill:none;stroke:var(--city);stroke-width:.5} .s-cabin{fill:var(--cabin)}
+.hit{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 .5em rgba(207,58,43,.32),inset 0 0 2.4em .6em rgba(207,58,43,.28);border-radius:10px;z-index:2}
+.aim-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:10px}
+@media (max-width:860px){.aim-grid{grid-template-columns:minmax(0,1fr)}}
+.aim{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;min-width:0}
+.aim svg{display:block;width:100%;height:auto;border-radius:6px;background:var(--water)}
+.aim figcaption{font-size:13px;margin-top:8px;color:var(--muted)}
+.aim figcaption b{color:var(--ink)}
+.aim-line{stroke:var(--route);stroke-width:.8;stroke-dasharray:2.5 2}
+.aim-ok{fill:none;stroke:var(--ok);stroke-width:1.2}
+.g-face{fill:var(--bezel)} .g-ring{fill:none;stroke:var(--deck);stroke-width:.8} .g-needle{stroke:var(--mob);stroke-width:1} .g-txt{fill:var(--deck);font-size:3.2px;font-family:var(--font-mono)}
+.aim-center{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 3}
+.aim-ray{stroke:var(--route);stroke-width:1.6}
+.aim-eye{fill:var(--accent)} .aim-ref{fill:var(--route)}
+.aim-t{fill:var(--ink);font-size:10px;font-family:var(--font-body)} .aim-t.r{fill:var(--route)}
+footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+@media (prefers-reduced-motion: reduce){*{scroll-behavior:auto}}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="fpv" viewBox="0 0 100 60" preserveAspectRatio="xMidYMid slice">
+      <rect class="s-sky" x="-20" y="0" width="140" height="30"/>
+      <g class="s-city">
+        <rect x="2" y="23" width="6" height="5"/><rect x="9" y="21" width="4" height="7"/><rect x="14" y="24" width="7" height="4"/>
+        <rect x="22" y="20.5" width="3.5" height="7.5"/><rect x="27" y="22.5" width="6" height="5.5"/><rect x="40" y="23.5" width="8" height="4.5"/>
+        <rect x="50" y="21.5" width="4" height="6.5"/><rect x="55" y="23" width="5" height="5"/><rect x="68" y="24.5" width="4" height="3.5"/>
+        <rect x="92" y="22.5" width="6" height="5.5"/>
+      </g>
+      <rect class="s-tower" x="60.6" y="10.5" width="2.4" height="17.5"/>
+      <line class="s-cable" x1="80" y1="15.2" x2="73" y2="27"/><line class="s-cable" x1="80" y1="15.2" x2="76.5" y2="27"/><line class="s-cable" x1="80" y1="15.2" x2="83.5" y2="27"/><line class="s-cable" x1="80" y1="15.2" x2="87" y2="27"/>
+      <path class="s-bridge" d="M74 27.4 Q78 13 86 16.5"/>
+      <rect class="s-bdeck" x="64" y="26.6" width="34" height=".8"/>
+      <rect class="s-bank" x="-20" y="27.6" width="140" height="2"/>
+      <rect class="s-water" x="-20" y="29.5" width="140" height="31"/>
+      <rect class="s-glint" x="20" y="33" width="14" height=".35"/><rect class="s-glint" x="60" y="37" width="18" height=".35"/><rect class="s-glint" x="8" y="41" width="10" height=".35"/>
+      <circle class="s-buoyw" cx="57" cy="32.4" r=".55"/>
+      <circle class="s-buoy" cx="39" cy="35" r=".9"/>
+      <path class="s-deck" d="M26 61 L46.5 39 Q50 36.6 53.5 39 L74 61 Z"/>
+      <path class="s-rail" d="M33 52 L47.4 40.5 M67 52 L52.6 40.5"/>
+      <g class="s-cabin">
+        <rect x="-20" y="0" width="140" height="8"/>
+        <rect x="-20" y="49" width="140" height="12"/>
+        <rect x="-20" y="0" width="24.5" height="61"/>
+        <rect x="95.5" y="0" width="24.5" height="61"/>
+        <rect x="32.6" y="8" width="1.5" height="41"/>
+        <rect x="65.9" y="8" width="1.5" height="41"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="page">
+  <header>
+    <p class="eyebrow">動力小船術科模擬器 · 設計稿 · 對應規格書 v1.6</p>
+    <h1>美佳碼頭場地圖與畫面規劃</h1>
+    <p class="lede">考場在基隆河北岸的<b>美堤碼頭</b>（台北市中山區，座標 25.075395, 121.556556，感潮河段）。依動力小船駕訓班學習者提供的動線示意圖、口訣、現場照片與地圖推估 2D 場地、十個科目的考試路線，以及手機、平板、電腦的駕駛畫面配置。尺寸為推估值，僅供練習參考，非官方考場資料。</p>
+    <nav class="toc" aria-label="本頁章節">
+      <a href="#map-sec">1. 2D 場地圖與考試路線</a>
+      <a href="#screens">2. Web 畫面規劃</a>
+      <a href="#sources">3. 資料來源</a>
+      <button type="button" class="btn" id="themeBtn" aria-pressed="false">深色模式</button>
+    </nav>
+  </header>
+
+  <section id="map-sec" aria-labelledby="h-map">
+    <h2 id="h-map">1. 2D 場地圖與考試路線</h2>
+    <p class="lede">座標單位為公尺。預設「北朝上」，和 Google 地圖一樣：碼頭在上方北岸，<b>左邊是下游</b>（最高大樓、大直橋、圓山大飯店），右邊是上游。河道約為 286°／106° 走向。也可切換成動線示意圖的方向（碼頭在下、下游在右）。洋紅色是理想路線，虛線是倒車段。</p>
+
+    <div class="toolbar" role="group" aria-label="場地圖設定">
+      <div class="tgroup"><span class="tlabel">方位</span>
+        <div class="seg" data-k="orient"><button type="button" id="o-n" data-v="north" aria-pressed="true">北朝上</button><button type="button" id="o-d" data-v="diagram" aria-pressed="false">動線示意圖</button></div></div>
+      <div class="tgroup"><span class="tlabel">範圍</span>
+        <div class="seg" data-k="view"><button type="button" id="v-full" data-v="full" aria-pressed="true">全場</button><button type="button" id="v-dock" data-v="dock" aria-pressed="false">碼頭區</button><button type="button" id="v-item" data-v="item" aria-pressed="false">選定科目</button></div></div>
+      <div class="tgroup"><span class="tlabel">頂流方向</span>
+        <div class="seg" data-k="tide"><button type="button" id="t-ebb" data-v="ebb" aria-pressed="false">左靠・退潮</button><button type="button" id="t-flood" data-v="flood" aria-pressed="true">右靠・漲潮（同最後 1 天實作）</button></div></div>
+      <div class="tgroup"><span class="tlabel">船型</span>
+        <div class="seg" data-k="boat"><button type="button" id="b-st" data-v="strategy" aria-pressed="true">戰略 9.5 m</button><button type="button" id="b-168" data-v="s168" aria-pressed="false">168 7.5 m</button></div></div>
+      <div class="tgroup"><span class="tlabel">圖層</span>
+        <div class="seg" data-k="dims"><button type="button" id="d-off" data-v="off" aria-pressed="true">路線</button><button type="button" id="d-on" data-v="on" aria-pressed="false">加尺寸</button></div></div>
+      <div class="tgroup">
+        <button type="button" class="btn primary" id="play">▶ 播放動線</button>
+        <label class="tlabel" for="speed">速度</label>
+        <select id="speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select>
+      </div>
+    </div>
+    <div class="chips" id="chips" role="group" aria-label="選擇科目"></div>
+
+    <div class="map-scroll"><svg id="map" role="img" aria-label="美佳碼頭術科場地與考試路線俯視圖"></svg></div>
+    <p class="now" id="now" aria-live="polite"></p>
+
+    <div class="map-detail">
+      <div class="panel" id="itemPanel"></div>
+      <div class="panel">
+        <h3>圖例</h3>
+        <div class="legend">
+          <div><svg viewBox="0 0 44 18"><path d="M2 9H42" class="m-route" stroke-width="3"/></svg><span>理想路線（前進）</span></div>
+          <div><svg viewBox="0 0 44 18"><path d="M2 9H42" class="m-route" stroke-width="3" stroke-dasharray="6 5"/></svg><span>倒車路線</span></div>
+          <div><svg viewBox="0 0 44 18"><rect x="2" y="3" width="40" height="12" class="m-band"/><path d="M2 9H42" class="m-route" stroke-width="1.5" stroke-dasharray="4 4"/></svg><span>直線倒車容許帶（±2 m）</span></div>
+          <div><svg viewBox="0 0 44 18"><g class="m-cp"><circle cx="22" cy="9" r="7" stroke-width="1.6"/><text x="22" y="12.5" text-anchor="middle" font-size="10">1</text></g></svg><span>口訣檢查點（編號對應左側清單）</span></div>
+          <div><svg viewBox="0 0 44 18"><g class="m-done"><rect x="17" y="4" width="10" height="10" transform="rotate(45 22 9)"/></g></svg><span>考官說「科目完成」的位置</span></div>
+          <div><svg viewBox="0 0 44 18"><circle cx="11" cy="9" r="5" class="m-buoy-w" stroke-width="2"/><circle cx="31" cy="9" r="5" class="m-buoy-r"/></svg><span>S 型浮球（白、紅、白）</span></div>
+          <div><svg viewBox="0 0 44 18"><circle cx="22" cy="9" r="6" class="m-mob" stroke-width="1"/></svg><span>搜救球（橘紅色）</span></div>
+          <div><svg viewBox="0 0 44 18"><rect x="2" y="6" width="40" height="7" class="m-dock"/><rect x="8" y="4" width="4" height="4" class="m-pile"/><rect x="30" y="4" width="4" height="4" class="m-pile"/></svg><span>浮動碼頭與黃色導樁</span></div>
+          <div><svg viewBox="0 0 44 18"><path d="M8 9H34" class="m-cur" stroke-width="2"/><path d="M30 5L36 9L30 13" class="m-cur" stroke-width="2"/></svg><span>水流方向</span></div>
+        </div>
+      </div>
+    </div>
+
+    <h3>十個科目路線摘要</h3>
+    <div class="table-scroll"><table id="summary"></table></div>
+
+    <div class="two">
+      <div>
+        <h3>App 內的 2D 空拍子畫面</h3>
+        <div class="table-scroll"><table>
+          <thead><tr><th>圖層</th><th>內容</th><th>何時顯示</th></tr></thead>
+          <tbody>
+            <tr><td>底圖</td><td>河道、兩岸、浮動碼頭、S 型浮球、搜救球、目標桿子</td><td>一直顯示</td></tr>
+            <tr><td>理想路線</td><td>洋紅色，倒車段虛線</td><td>練習時可開關；考試模式隱藏</td></tr>
+            <tr><td>實際航跡</td><td>灰色細線，舊的慢慢淡出</td><td>一直顯示</td></tr>
+            <tr><td>本船</td><td>實際大小外形、舵角短線、對地速度向量</td><td>一直顯示</td></tr>
+            <tr><td>風、流</td><td>水流箭頭，右上角風向風速小羅盤</td><td>一直顯示</td></tr>
+            <tr><td>檢查點</td><td>目前科目的口訣檢查點與「科目完成」位置</td><td>練習時</td></tr>
+            <tr><td>倒車預測</td><td>船尾接下來往哪邊轉的箭頭</td><td>離岸倒車段、直線倒車</td></tr>
+            <tr><td>量測線</td><td>船到碼頭的距離環（10 m、5 m、3 m）與夾角</td><td>離岸、靠岸</td></tr>
+            <tr><td>竿子可及範圍</td><td>右舷船尾 2 m 扇形，球進入時變綠</td><td>人員收救</td></tr>
+          </tbody>
+        </table></div>
+        <p class="meta" style="margin-top:8px">操作：北朝上／船頭朝上切換、雙指縮放、點一下放大成半螢幕、預設置中跟隨本船。</p>
+      </div>
+      <div class="panel assume">
+        <h3 style="margin-top:0">圖上的推估與待確認</h3>
+        <ul id="assume"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="screens" aria-labelledby="h-scr">
+    <h2 id="h-scr">2. Web 畫面規劃</h2>
+    <p class="lede">一個網頁、一份程式，依螢幕方向與寬度切換三種駕駛版面。手機橫向是主要駕駛姿勢，畫面中央保持乾淨，讓第一人稱視野不被擋住。</p>
+
+    <h3>畫面流程</h3>
+    <div class="flow">
+      <span class="node">首頁：模式、船型、潮汐、風況</span><span class="arr">→</span>
+      <span class="node main">駕駛畫面</span><span class="arr">⇄</span>
+      <span class="node">暫停選單：重來、換科目、設定</span><span class="arr">→</span>
+      <span class="node">成績單與航跡回放</span><span class="arr">→</span>
+      <span class="node">首頁</span>
+    </div>
+    <p class="meta">設定頁可從首頁與暫停選單進入：顯示、操控（陀螺儀、實體方向盤校正）、聲音、即時風況。</p>
+
+    <!-- 手機橫向 -->
+    <div class="frame">
+      <div class="dev-scroll"><div class="device landscape">
+        <div class="screen" style="--ar:812/375;--fs:1.42cqw">
+          <svg class="fpv" aria-hidden="true"><use href="#fpv" width="100%" height="100%"/></svg>
+          <div class="ov flat" style="left:0;top:0;width:100%;height:10%"><b class="n" style="top:.2em;left:.3em">1</b>
+            <div class="tb" style="padding-left:1.6em"><span>≡</span><span class="ttl">④ 90 度轉向（一）</span><span class="dots"><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="cur"></i><i></i><i></i><i></i><i></i><i></i></span><span class="sp"></span><span class="num">03:12</span><span class="pill">手動</span><span class="pill">戰略・右靠</span></div></div>
+          <div class="ov mn" style="left:2%;top:14%;width:26%;height:40%"><b class="n">2</b>
+            <h5>90 度轉向（一）</h5>
+            <ol><li class="ok">喊「左 90 度」</li><li class="cur">喊「左滿舵」轉滿 3 圈</li><li>接近新航向提前回舵</li><li>喊「90 度到」</li></ol>
+            <div class="src">口訣 · K 鍵隱藏</div></div>
+          <div class="ov ex" style="left:34%;top:14%;width:32%;height:8%"><b class="n">3</b><small>考官</small>科目完成</div>
+          <div class="ov me" style="left:38%;top:24.5%;width:24%;height:7%"><b class="n">4</b><small>我</small>左滿舵</div>
+          <div class="ov mapbox" style="left:74%;top:14%;width:24%;height:38%"><b class="n">5</b><svg class="mini" data-mini="4" data-t="0.55" aria-hidden="true"></svg><span class="cap">空拍</span></div>
+          <div class="ov bare" style="left:2%;top:57%;width:18%;height:40%"><b class="n" style="top:0;left:0">6</b>
+            <div class="wheelw"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-64 50 50)"><circle class="w-rim" cx="50" cy="50" r="42"/><circle class="w-rim2" cx="50" cy="50" r="42"/><line class="w-spoke" x1="50" y1="50" x2="50" y2="9"/><line class="w-spoke" x1="50" y1="50" x2="86" y2="71"/><line class="w-spoke" x1="50" y1="50" x2="14" y2="71"/><circle class="w-hub" cx="50" cy="50" r="10"/><rect class="w-top" x="46" y="5" width="8" height="8" rx="2"/></g></svg><span class="wl">左 3.0 圈・滿舵</span></div></div>
+          <div class="ov bare" style="left:23%;top:69%;width:27%;height:8%"><b class="n" style="top:-.9em;left:-.4em">7</b>
+            <div class="pills"><span>左</span><span class="on">前</span><span>右</span><span>後</span></div></div>
+          <div class="ov" style="left:23%;top:80%;width:44%;height:17%"><b class="n">8</b>
+            <div class="hud"><div><span>對地速度</span><b>6.2 kn</b></div><div><span>航向</span><b>318°</b></div><div><span>檔位・轉速</span><b>D 1200</b></div><div><span>目標航向</span><b>000° ↺42°</b></div></div></div>
+          <div class="ov bare" style="left:69%;top:79%;width:18%;height:18%"><b class="n" style="top:-.9em;left:-.3em">9</b>
+            <div class="acts"><span>喇叭</span><span>喊話</span><span class="off">竿子</span></div></div>
+          <div class="ov bare" style="left:89%;top:54%;width:9%;height:43%"><b class="n" style="top:-.2em;left:-.9em">10</b>
+            <div class="leverw"><svg viewBox="0 0 40 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><rect class="l-track" x="13" y="4" width="14" height="112" rx="7"/><line class="l-tick" x1="9" y1="22" x2="31" y2="22"/><line class="l-tick" x1="9" y1="60" x2="31" y2="60"/><line class="l-tick" x1="9" y1="78" x2="31" y2="78"/><text class="l-mark" x="2" y="25" font-size="8">D</text><text class="l-mark" x="2" y="63" font-size="8">N</text><text class="l-mark" x="2" y="81" font-size="8">R</text><rect class="l-hl" x="13" y="37" width="14" height="5"/><rect class="l-handle" x="8" y="34" width="24" height="11" rx="3"/></svg><span class="wl">1200</span></div></div>
+        </div>
+      </div></div>
+      <div>
+        <h3>手機橫向・主要駕駛畫面</h3>
+        <ol class="wf-legend">
+          <li><span class="k">1</span><span><b>頂部列</b>：選單、目前科目與 10 科進度、計時、手動／自動、船型與潮汐。</span></li>
+          <li><span class="k">2</span><span><b>口訣卡</b>：目前步驟高亮、完成打勾；K 鍵或點標題收合。</span></li>
+          <li><span class="k">3</span><span><b>考官字幕</b>：藍底，搭配不同聲線念出「科目完成」。不會出現「減速」之類的提示。</span></li>
+          <li><span class="k">4</span><span><b>自己的喊話</b>：按喊話鈕後顯示並朗讀，方向詞依潮汐自動換左右。</span></li>
+          <li><span class="k">5</span><span><b>2D 空拍子畫面</b>：點一下放大成半螢幕。</span></li>
+          <li><span class="k">6</span><span><b>方向盤</b>：陀螺儀或拖曳轉動，顯示圈數；放手不回正。</span></li>
+          <li><span class="k">7</span><span><b>視角</b>：左舷、前、右舷、船尾。也可拖曳畫面上半部環視。</span></li>
+          <li><span class="k">8</span><span><b>HUD</b>：四格固定位置；第四格依科目換內容（見下表）。</span></li>
+          <li><span class="k">9</span><span><b>動作鈕</b>：喇叭、喊話、竿子（只在人員收救時可按）。</span></li>
+          <li><span class="k">10</span><span><b>單桿</b>：R／N／D 段落點有震動，旁邊顯示轉速。</span></li>
+        </ol>
+      </div>
+    </div>
+
+    <!-- 手機直向 -->
+    <div class="frame portrait">
+      <div class="dev-scroll"><div class="device portrait">
+        <div class="screen" style="--ar:375/812;--fs:3.15cqw">
+          <div style="position:absolute;left:0;top:6%;width:100%;height:39%;overflow:hidden"><svg class="fpv" aria-hidden="true"><use href="#fpv" width="100%" height="100%"/></svg></div>
+          <div class="ov flat solid" style="left:0;top:0;width:100%;height:6%"><b class="n" style="top:.35em;left:.3em">1</b>
+            <div class="tb" style="padding-left:1.9em"><span>≡</span><span class="ttl">⑦ 人員收救</span><span class="sp"></span><span class="num">06:48</span><span class="pill">↻ 轉橫向</span></div></div>
+          <div class="ov ex" style="left:6%;top:8%;width:58%;height:4.4%"><b class="n">3</b><small>考官</small>科目完成</div>
+          <div class="ov me" style="left:6%;top:13.6%;width:46%;height:4%"><small>我</small>人員收救</div>
+          <div class="ov mn solid" style="left:0;top:45%;width:100%;height:9%;border-radius:0;border-width:1px 0"><b class="n" style="top:.3em;left:.3em">2</b>
+            <div style="padding-left:1.7em"><h5 style="margin:0">人員收救 · 步驟 3／4 <span style="font-weight:400;color:var(--muted)">（點開看全部）</span></h5><div style="color:var(--route);font-weight:700">靠近搜救球：倒車、空檔</div></div></div>
+          <div class="ov mapbox" style="left:0;top:54%;width:100%;height:23%;border-radius:0;border-width:0"><b class="n" style="top:.3em;left:.3em">5</b><svg class="mini" data-mini="7" data-t="0.97" data-view="minimob" aria-hidden="true"></svg><span class="cap">空拍・竿子範圍</span></div>
+          <div class="ov solid" style="left:0;top:77%;width:100%;height:6.5%;border-radius:0;border-width:1px 0"><b class="n" style="top:.6em;left:.3em">8</b>
+            <div class="hud" style="padding-left:1.6em"><div><span>對地</span><b>0.4 kn</b></div><div><span>航向</span><b>240°</b></div><div><span>檔位</span><b>R 900</b></div><div><span>球距</span><b>2.6 m</b></div></div></div>
+          <div class="ov bare" style="left:3%;top:84.5%;width:40%;height:14.5%"><b class="n" style="top:0;left:0">6</b>
+            <div class="wheelw"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-20 50 50)"><circle class="w-rim" cx="50" cy="50" r="42"/><circle class="w-rim2" cx="50" cy="50" r="42"/><line class="w-spoke" x1="50" y1="50" x2="50" y2="9"/><line class="w-spoke" x1="50" y1="50" x2="86" y2="71"/><line class="w-spoke" x1="50" y1="50" x2="14" y2="71"/><circle class="w-hub" cx="50" cy="50" r="10"/><rect class="w-top" x="46" y="5" width="8" height="8" rx="2"/></g></svg><span class="wl">左 0.1 圈</span></div></div>
+          <div class="ov bare" style="left:46%;top:85%;width:22%;height:13.5%"><b class="n" style="top:-.4em;left:-.6em">9</b>
+            <div class="acts col"><span>喇叭</span><span>喊話</span><span>竿子</span></div></div>
+          <div class="ov bare" style="left:73%;top:84.5%;width:24%;height:14.5%"><b class="n" style="top:0;left:-.3em">10</b>
+            <div class="leverw"><svg viewBox="0 0 40 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><rect class="l-track" x="13" y="4" width="14" height="112" rx="7"/><line class="l-tick" x1="9" y1="22" x2="31" y2="22"/><line class="l-tick" x1="9" y1="60" x2="31" y2="60"/><line class="l-tick" x1="9" y1="78" x2="31" y2="78"/><text class="l-mark" x="2" y="25" font-size="8">D</text><text class="l-mark" x="2" y="63" font-size="8">N</text><text class="l-mark" x="2" y="81" font-size="8">R</text><rect class="l-hl" x="13" y="83" width="14" height="5"/><rect class="l-handle" x="8" y="80" width="24" height="11" rx="3"/></svg></div></div>
+        </div>
+      </div></div>
+      <div>
+        <h3>手機直向</h3>
+        <p>上下分割：上面第一人稱、中間空拍圖、下面操控。直向時方向盤只能用觸控或陀螺儀的速率模式，頂部列提示轉成橫向。</p>
+        <ul class="wf-legend">
+          <li><span class="k">2</span><span><b>口訣條</b>：只顯示目前那一步，點開成下方抽屜看全部步驟。</span></li>
+          <li><span class="k">5</span><span><b>空拍圖</b>：直向時面積較大，適合看離碼頭距離與搜救球位置；人員收救時畫出右舷船尾竿子可及範圍。</span></li>
+          <li><span class="k">8</span><span><b>HUD</b>：一列四格，第四格依科目換內容。</span></li>
+          <li><span class="k">9</span><span><b>動作鈕</b>：直向時排成直列，夾在方向盤與單桿之間。</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- 平板、電腦 -->
+    <div class="frame">
+      <div class="dev-scroll"><div class="device desktop">
+        <div class="screen" style="--ar:16/9;--fs:1.12cqw">
+          <div style="position:absolute;left:0;top:0;width:70%;height:100%;overflow:hidden"><svg class="fpv" aria-hidden="true"><use href="#fpv" width="100%" height="100%"/></svg></div>
+          <div class="ov flat solid" style="left:0;top:0;width:100%;height:6.5%"><b class="n" style="top:.4em;left:.3em">1</b>
+            <div class="tb" style="padding-left:1.9em"><span>≡</span><span class="ttl">② 直線倒車</span><span class="dots"><i class="ok"></i><i class="ok"></i><i class="cur"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="sp"></span><span class="pill">實體方向盤已連接</span><span class="num">01:05</span><span class="pill">手動</span><span class="pill">168・右靠</span></div></div>
+          <div class="sidepanel" style="left:70%;top:6.5%;width:30%;height:93.5%"></div>
+          <div class="ov mapbox" style="left:71%;top:8%;width:28%;height:42%"><b class="n">5</b><svg class="mini" data-mini="2" data-t="0.45" data-view="minidock" aria-hidden="true"></svg><span class="cap">空拍・倒車預測</span></div>
+          <div class="ov mn solid" style="left:71%;top:52%;width:28%;height:26%"><b class="n">2</b>
+            <h5>直線倒車</h5>
+            <ol><li class="cur">對齊最高大樓（回頭看船尾）</li><li>偏了就修：打舵方向＝船尾轉向</li><li>到後退點，空檔</li></ol>
+            <div class="src">口訣 · 備註：倒車時方向盤往哪打，船尾就往哪轉</div></div>
+          <div class="ov solid" style="left:71%;top:80%;width:28%;height:18%"><b class="n">8</b>
+            <div class="hud col2"><div><span>對地速度</span><b>2.1 kn</b></div><div><span>航向</span><b>271°</b></div><div><span>檔位・轉速</span><b>R 1800</b></div><div><span>對大樓偏差</span><b>右 2°</b></div></div></div>
+          <div class="ov ex" style="left:20%;top:10%;width:30%;height:6%"><b class="n">3</b><small>考官</small>科目完成</div>
+          <div class="ov bare" style="left:2%;top:70%;width:11%;height:27%"><b class="n" style="top:0;left:0">6</b>
+            <div class="wheelw"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-38 50 50)"><circle class="w-rim" cx="50" cy="50" r="42"/><circle class="w-rim2" cx="50" cy="50" r="42"/><line class="w-spoke" x1="50" y1="50" x2="50" y2="9"/><line class="w-spoke" x1="50" y1="50" x2="86" y2="71"/><line class="w-spoke" x1="50" y1="50" x2="14" y2="71"/><circle class="w-hub" cx="50" cy="50" r="10"/><rect class="w-top" x="46" y="5" width="8" height="8" rx="2"/></g></svg><span class="wl">左 0.1 圈</span></div></div>
+          <div class="ov bare" style="left:16%;top:80%;width:22%;height:6%"><b class="n" style="top:-.9em;left:-.4em">7</b>
+            <div class="pills"><span>左</span><span>前</span><span>右</span><span class="on">後</span></div></div>
+          <div class="ov" style="left:16%;top:89%;width:44%;height:7.5%"><b class="n">11</b>
+            <div class="hint"><span><span class="kbd">A</span><span class="kbd">D</span> 轉舵</span><span><span class="kbd">W</span><span class="kbd">S</span> 單桿</span><span><span class="kbd">Space</span> 空檔</span><span><span class="kbd">H</span> 喇叭</span><span><span class="kbd">V</span> 喊話</span><span><span class="kbd">G</span> 竿子</span></div></div>
+          <div class="ov bare" style="left:63%;top:58%;width:5.5%;height:39%"><b class="n" style="top:-.2em;left:-1em">10</b>
+            <div class="leverw"><svg viewBox="0 0 40 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><rect class="l-track" x="13" y="4" width="14" height="112" rx="7"/><line class="l-tick" x1="9" y1="22" x2="31" y2="22"/><line class="l-tick" x1="9" y1="60" x2="31" y2="60"/><line class="l-tick" x1="9" y1="78" x2="31" y2="78"/><text class="l-mark" x="2" y="25" font-size="8">D</text><text class="l-mark" x="2" y="63" font-size="8">N</text><text class="l-mark" x="2" y="81" font-size="8">R</text><rect class="l-hl" x="13" y="93" width="14" height="5"/><rect class="l-handle" x="8" y="90" width="24" height="11" rx="3"/></svg><span class="wl">R 1800</span></div></div>
+        </div>
+      </div></div>
+      <div>
+        <h3>平板、電腦・橫向</h3>
+        <p>寬螢幕時右側固定一欄放空拍圖、口訣、HUD，左側第一人稱更大。接實體方向盤或鍵盤時，畫面上的方向盤與單桿只當指示器。</p>
+        <ul class="wf-legend">
+          <li><span class="k">6</span><span><b>方向盤指示</b>：跟著鍵盤或實體方向盤轉，顯示圈數。</span></li>
+          <li><span class="k">7</span><span><b>視角</b>：直線倒車時建議切到「後」，回頭對準最高大樓。</span></li>
+          <li><span class="k">10</span><span><b>單桿指示</b>：顯示檔位與轉速，倒車加油 1800 rpm 有刻度標記。</span></li>
+          <li><span class="k">11</span><span><b>按鍵提示</b>：只在電腦顯示；接上實體方向盤後改顯示方向盤按鍵對應。</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- 首頁 + 成績單 -->
+    <div class="frame portrait">
+      <div class="dev-scroll"><div class="device portrait">
+        <div class="screen" style="--ar:375/812;--fs:3.2cqw">
+          <div class="home">
+            <div><div class="lab">動力小船術科模擬・美佳碼頭</div><h4>開始練習</h4></div>
+            <div><div class="lab">模式</div><div class="grid2">
+              <div class="opt on"><b>自動示範</b><small>照口訣自動開，可循環</small></div>
+              <div class="opt"><b>全程手動</b><small>開始到結束，含評分</small></div>
+              <div class="opt"><b>單科練習</b><small>選一科反覆練</small></div>
+              <div class="opt"><b>自由航行</b><small>熟悉船性，不評分</small></div></div></div>
+            <div><div class="lab">船型</div><div class="grid2">
+              <div class="opt on"><b>戰略</b><small>9.5 m・250 hp・加速 26 kn</small></div>
+              <div class="opt"><b>168</b><small>7.5 m・115 hp・加速 24 kn</small></div></div></div>
+            <div><div class="lab">潮汐（一律頂流）</div><div class="segm"><span>左靠・退潮</span><span class="on">右靠・漲潮（同最後 1 天）</span></div></div>
+            <div><div class="lab">風況</div><div class="segm"><span>手動</span><span class="on">即時風況</span></div>
+              <div class="note" style="text-align:left;margin-top:.3em">東北風 9 kn、陣風 14 kn・資料時間 14:20</div></div>
+            <div class="segm" style="border-style:dashed"><span>場地資訊 ↗</span><span>即時影像 ↗</span><span>資料來源</span></div>
+            <div class="go">開始</div>
+            <div class="note">非官方，僅供練習參考</div>
+          </div>
+        </div>
+      </div></div>
+      <div>
+        <h3>首頁</h3>
+        <p>一頁選完四件事就能開始：模式、船型、頂流方向（左靠或右靠）、風況。上次的選擇會記住。即時風況按下後才連網抓取，並顯示資料時間與來源連結。</p>
+        <p>下方三個連結：「場地資訊」與「即時影像」另開分頁到原始網站，「資料來源」列出全站所有外部資料與出處。</p>
+        <h3>成績單與航跡回放</h3>
+        <div class="dev-scroll" style="padding-top:0"><div class="device landscape" style="min-width:520px">
+          <div class="screen" style="--ar:4/3;--fs:1.75cqw">
+            <div class="score">
+              <div class="l"><b>航跡回放</b><svg class="mini" data-mini="all" data-t="1" data-track="1" aria-hidden="true"></svg><div class="slider"><i></i></div><div class="note" style="color:var(--muted)">拖曳時間軸，對照每一科的實際航跡與理想路線</div></div>
+              <div class="r">
+                <div class="tot"><b>82</b><span>分・非官方</span></div>
+                <div class="row"><span class="k">1</span><span>離岸</span><span class="chip ok">通過</span></div>
+                <div class="row"><span class="k">2</span><span>直線倒車・偏離 2.6 m</span><span class="chip bad">−5</span></div>
+                <div class="row"><span class="k">3</span><span>S 型</span><span class="chip ok">通過</span></div>
+                <div class="row"><span class="k">4</span><span>90 度轉向・未喊「90 度到」</span><span class="chip bad">−3</span></div>
+                <div class="row"><span class="k">6</span><span>直線加速・科目完成後 3.4 s 才收油</span><span class="chip bad">−5</span></div>
+                <div class="row"><span class="k">7</span><span>人員收救・竿子第 2 次碰到</span><span class="chip ok">通過</span></div>
+                <div class="row"><span class="k">8</span><span>靠岸・碰撞 0.4 m/s</span><span class="chip bad">−5</span></div>
+              </div>
+            </div>
+          </div>
+        </div></div>
+      </div>
+    </div>
+
+    <h3>操作回饋：震動與碰撞提示</h3>
+    <div class="frame">
+      <div class="dev-scroll"><div class="device landscape">
+        <div class="screen" style="--ar:812/375;--fs:1.42cqw">
+          <svg class="fpv" aria-hidden="true"><use href="#fpv" width="100%" height="100%"/></svg>
+          <div class="hit" aria-hidden="true"></div>
+          <div class="ov ex" style="left:34%;top:6%;width:32%;height:8%;background:var(--buoy);color:#fff">碰撞 0.6 m/s</div>
+          <div class="ov bare" style="left:2%;top:57%;width:18%;height:40%">
+            <div class="wheelw"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-64 50 50)"><circle class="w-rim" cx="50" cy="50" r="42"/><circle class="w-rim2" cx="50" cy="50" r="42"/><circle cx="50" cy="50" r="47" style="fill:none;stroke:var(--route);stroke-width:3"/><line class="w-spoke" x1="50" y1="50" x2="50" y2="9"/><line class="w-spoke" x1="50" y1="50" x2="86" y2="71"/><line class="w-spoke" x1="50" y1="50" x2="14" y2="71"/><circle class="w-hub" cx="50" cy="50" r="10"/><rect class="w-top" x="46" y="5" width="8" height="8" rx="2"/></g></svg><span class="wl">左 3.0 圈・滿舵</span></div></div>
+        </div>
+      </div></div>
+      <div>
+        <p>碰撞時畫面四邊出現淡紅色內框，約 0.6 秒淡出，碰得越重越紅，但不遮擋視線；同時手機震動、播放碰撞聲。滿舵時方向盤外圈亮起並明顯震動。</p>
+        <div class="table-scroll"><table style="min-width:520px">
+          <thead><tr><th>事件</th><th>手機震動</th><th>畫面</th><th>聲音</th></tr></thead>
+          <tbody>
+            <tr><td><b>進檔</b> N→D／N→R</td><td>一下（D、R 相同，同真船離合器咬合）</td><td>單桿段落點亮起</td><td>換檔「喀」</td></tr>
+            <tr><td><b>換檔錯誤或太快</b>（沒在空檔停頓、高轉速進檔）</td><td>不規則重震，轉速越高越重</td><td>單桿閃黃、「換檔過快」</td><td>金屬撞擊「喀啦」，引擎頓一下</td></tr>
+            <tr><td><b>滿舵</b>（左右 3 圈）</td><td>長震</td><td>方向盤外圈亮、顯示「滿舵」</td><td>到底「咚」</td></tr>
+            <tr><td><b>碰撞</b></td><td>依碰撞速度：輕碰一震、重碰兩長震</td><td>微弱紅框淡入淡出</td><td>碼頭：沉重碰撞＋摩擦；浮球：橡膠悶響</td></tr>
+            <tr><td>回空檔、回正舵</td><td>短震</td><td>段落點、正舵燈</td><td>輕「喀」</td></tr>
+          </tbody>
+        </table></div>
+        <p class="meta" style="margin-top:8px">iPhone 的瀏覽器（含加到主畫面）不支援網頁震動，改以聲音與紅框提示；iOS 18 以上可選用系統觸感做近似震動，但不保證之後版本可用。</p>
+      </div>
+    </div>
+
+    <h3>對準參考物</h3>
+    <p class="lede">實際開船時，教練教的對準方法是用船上固定的東西當準星：<b>168 用轉速表</b>、<b>戰略用船頭</b>，兩者都代表<b>該船的中間位置</b>。直線加速、靠岸對準目標桿子、人員收救接近搜救球都用它對準；直線倒車則是<b>回頭直接看最高大樓</b>。模擬器以船中心線判定是否對準，第一人稱畫面可開「對準輔助」，目標落在中心線方向上時變綠。</p>
+    <div class="aim-grid">
+      <figure class="aim">
+        <svg viewBox="0 0 160 90" role="img" aria-label="168 駕駛視角：最高大樓對準儀表板上的轉速表">
+          <rect class="s-sky" width="160" height="46"/>
+          <rect class="s-city" x="20" y="36" width="10" height="9"/><rect class="s-city" x="34" y="33" width="6" height="12"/><rect class="s-city" x="120" y="37" width="12" height="8"/>
+          <rect class="s-tower" x="95" y="18" width="4" height="27"/>
+          <rect class="s-bank" y="44.5" width="160" height="2.5"/>
+          <rect class="s-water" y="47" width="160" height="43"/>
+          <path class="s-deck" d="M30 90 L70 56 Q80 52 90 56 L130 90 Z"/>
+          <rect class="s-cabin" x="0" y="0" width="160" height="10"/>
+          <rect class="s-cabin" x="0" y="0" width="12" height="90"/><rect class="s-cabin" x="148" y="0" width="12" height="90"/>
+          <rect class="s-cabin" x="0" y="64" width="160" height="26"/>
+          <line class="aim-line" x1="97" y1="12" x2="97" y2="70"/>
+          <circle class="g-face" cx="97" cy="76" r="9"/><circle class="g-ring" cx="97" cy="76" r="9"/>
+          <line class="g-needle" x1="97" y1="76" x2="91" y2="71"/>
+          <text class="g-txt" x="97" y="83" text-anchor="middle">rpm</text>
+          <circle class="aim-ok" cx="97" cy="22" r="5"/>
+        </svg>
+        <figcaption><b>168：轉速表</b>。轉速表代表船的中間位置；目標（最高大樓、目標桿子、搜救球）出現在轉速表正上方，就是船頭正對目標。</figcaption>
+      </figure>
+      <figure class="aim">
+        <svg viewBox="0 0 160 90" role="img" aria-label="戰略駕駛視角：最高大樓對準船頭尖端">
+          <rect class="s-sky" width="160" height="46"/>
+          <rect class="s-city" x="100" y="36" width="10" height="9"/><rect class="s-city" x="120" y="33" width="6" height="12"/><rect class="s-city" x="14" y="37" width="12" height="8"/>
+          <rect class="s-tower" x="61" y="18" width="4" height="27"/>
+          <rect class="s-bank" y="44.5" width="160" height="2.5"/>
+          <rect class="s-water" y="47" width="160" height="43"/>
+          <path class="s-deck" d="M14 90 L58 50 Q63 47 68 50 L118 90 Z"/>
+          <path class="s-rail" d="M24 80 L59 52 M108 80 L67 52"/>
+          <rect class="s-cabin" x="0" y="0" width="160" height="10"/>
+          <rect class="s-cabin" x="0" y="0" width="10" height="90"/><rect class="s-cabin" x="150" y="0" width="10" height="90"/>
+          <rect class="s-cabin" x="0" y="74" width="160" height="16"/><rect class="s-cabin" x="54" y="10" width="2" height="64"/><rect class="s-cabin" x="104" y="10" width="2" height="64"/>
+          <line class="aim-line" x1="63" y1="12" x2="63" y2="50"/>
+          <circle class="aim-ok" cx="63" cy="22" r="5"/>
+        </svg>
+        <figcaption><b>戰略：船頭</b>。船頭尖端代表船的中間位置；目標出現在船頭尖端正上方，就是船頭正對目標。</figcaption>
+      </figure>
+      <figure class="aim">
+        <svg viewBox="0 0 300 190" role="img" aria-label="俯視圖：兩艘船的對準線就是船中心線">
+          <g transform="translate(80 0)">
+            <line class="aim-center" x1="0" y1="8" x2="0" y2="182"/>
+            <path class="m-hull" stroke-width="1" d="M0 63 L18 92 L18 177 L-18 177 L-18 92 Z"/>
+            <circle class="aim-eye" cx="7" cy="114" r="3"/>
+            <line class="aim-ray" x1="0" y1="63" x2="0" y2="12"/>
+            <circle class="aim-ref" cx="0" cy="63" r="3"/>
+            <text class="aim-t" x="0" y="187" text-anchor="middle">戰略 9.5 m</text>
+            <text class="aim-t r" x="-6" y="30" text-anchor="end">對準線＝中心線</text>
+            <text class="aim-t r" x="-24" y="66" text-anchor="end">船頭</text>
+            <text class="aim-t" x="12" y="124">眼睛（右舷）</text>
+            
+          </g>
+          <g transform="translate(220 0)">
+            <line class="aim-center" x1="0" y1="8" x2="0" y2="182"/>
+            <path class="m-hull" stroke-width="1" d="M0 87 L16 113 L16 177 L-16 177 L-16 113 Z"/>
+            <circle class="aim-eye" cx="6.6" cy="132" r="3"/>
+            <line class="aim-ray" x1="0" y1="87" x2="0" y2="12"/>
+            <circle class="aim-ref" cx="0" cy="123.6" r="3"/>
+            <text class="aim-t" x="0" y="187" text-anchor="middle">168 7.5 m</text>
+            <text class="aim-t r" x="6" y="30">對準線＝中心線</text>
+            <text class="aim-t r" x="12" y="110">轉速表</text>
+            <text class="aim-t" x="12" y="146">眼睛（右舷）</text>
+            
+          </g>
+        </svg>
+        <figcaption><b>俯視：對準線就是船中心線</b>。轉速表、船頭都代表船的中間位置，所以對準目標＝船頭正對目標。駕駛眼睛在右舷，第一人稱畫面會照實際位置看到參考物，對準輔助線畫在中心線方向。</figcaption>
+      </figure>
+      <figure class="aim">
+        <svg viewBox="0 0 160 90" role="img" aria-label="直線倒車：回頭看，最高大樓在船尾正後方">
+          <rect class="s-sky" width="160" height="46"/>
+          <rect class="s-city" x="18" y="35" width="12" height="10"/><rect class="s-city" x="118" y="34" width="9" height="11"/>
+          <rect class="s-tower" x="78" y="16" width="4" height="29"/>
+          <rect class="s-bank" y="44.5" width="160" height="2.5"/>
+          <rect class="s-water" y="47" width="160" height="43"/>
+          <path class="s-deck" d="M0 90 L18 62 L142 62 L160 90 Z"/>
+          <rect class="s-cabin" x="70" y="52" width="20" height="16" rx="5"/>
+          <path class="s-rail" d="M10 70 L30 58 L56 58 M150 70 L130 58 L104 58"/>
+          <line class="aim-line" x1="80" y1="12" x2="80" y2="51"/>
+          <circle class="aim-ok" cx="80" cy="22" r="5"/>
+        </svg>
+        <figcaption><b>直線倒車：回頭看</b>。考生轉頭往船尾看，直接對準最高大樓；船尾正中間（舷外機）在最高大樓正下方就是對準。模擬器切到「後」視角時畫面就是這樣。</figcaption>
+      </figure>
+    </div>
+    <ul class="wf-legend" style="margin-top:10px">
+      <li><span class="k">✓</span><span><b>第一人稱</b>：兩艘船的轉速表、船頭都照實際位置建模，從駕駛眼睛位置看過去。「對準輔助」開啟時，從參考物往上畫一條虛線（中心線方向），目標落在 ±1° 內時目標外框變綠。</span></li>
+      <li><span class="k">✓</span><span><b>空拍圖</b>：從本船沿中心線畫出對準線，延伸到目標附近，讓使用者看到船頭正對哪裡。</span></li>
+      <li><span class="k">✓</span><span><b>用到的科目</b>：直線加速對準最高大樓、靠岸 45° 對準目標桿子、人員收救接近搜救球用轉速表／船頭；直線倒車回頭直接看最高大樓（建議自動切到「後」視角）。</span></li>
+      <li><span class="k">✓</span><span><b>自動示範</b>也用同一條對準線，畫面上的動作和教練教的方法一致。</span></li>
+    </ul>
+
+    <h3>各科目畫面變化</h3>
+    <div class="table-scroll"><table>
+      <thead><tr><th>科目</th><th>HUD 第四格</th><th>建議視角</th><th>空拍圖輔助</th></tr></thead>
+      <tbody>
+        <tr><td>0 開始</td><td>檢查清單、引擎啟動</td><td>駕駛座</td><td>—</td></tr>
+        <tr><td>1 離岸</td><td>碼頭距離、夾角、鳴笛次數</td><td>左舷 → 後</td><td>距離與夾角量測線、倒車預測箭頭</td></tr>
+        <tr><td>2 直線倒車</td><td>船尾對最高大樓偏差（度）</td><td>後</td><td>容許帶、倒車預測箭頭</td></tr>
+        <tr><td>3 S 型</td><td>下一顆球距離</td><td>前</td><td>下一顆球高亮</td></tr>
+        <tr><td>4、5 90 度轉向</td><td>目標航向、剩餘角度</td><td>前</td><td>目標航向扇形</td></tr>
+        <tr><td>6 直線加速</td><td>目標船速（戰略 26、168 24 kn）與最高速</td><td>前</td><td>搜救球正橫線</td></tr>
+        <tr><td>7 人員收救</td><td>球距離、竿子可及（綠／紅）</td><td>前 → 右舷船尾</td><td>竿子可及範圍扇形</td></tr>
+        <tr><td>8 靠岸</td><td>待命時：離搜救球距離、「等候考官」；靠岸時：碼頭距離、夾角</td><td>前 → 左舷</td><td>距離環、45° 指引線</td></tr>
+        <tr><td>9 結束</td><td>成績單入口</td><td>駕駛座</td><td>完整航跡</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="sources" aria-labelledby="h-src">
+    <h2 id="h-src">3. 資料來源</h2>
+    <p class="lede">模擬器裡每一筆外部資料都附上可以點的來源連結，請自行點開確認來源正確。App 內也會有同樣一頁，並在即時數字旁標示來源與資料時間。</p>
+    <div class="table-scroll"><table>
+      <thead><tr><th>資料</th><th>來源（點開確認）</th><th>App 內顯示位置</th></tr></thead>
+      <tbody>
+        <tr><td>場地概況、潮汐時刻、風況預報、下水點（座標 <span class="num">25.0757, 121.5555</span>）</td><td><a href="https://sup.miario.com/spots/dajia/" target="_blank" rel="noopener">划水預報・大佳河濱公園</a></td><td>首頁「場地資訊」、資料來源頁</td></tr>
+        <tr><td>考試碼頭位置（座標 <span class="num">25.075395, 121.556556</span>）</td><td><a href="https://maps.app.goo.gl/giGL2tTwa5TpqT8G8" target="_blank" rel="noopener">Google 地圖・美堤碼頭</a></td><td>首頁「場地資訊」、資料來源頁</td></tr>
+        <tr><td>即時影像</td><td><a href="https://www.youtube.com/live/fP4ecxfsJos" target="_blank" rel="noopener">YouTube・大佳河濱公園 4K 直播</a></td><td>首頁、暫停選單「即時影像」（另開分頁）</td></tr>
+        <tr><td>即時風速、風向、陣風</td><td><a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></td><td>風況數字旁「來源・資料時間 ↗」</td></tr>
+        <tr><td>潮汐、天氣（選配）</td><td><a href="https://opendata.cwa.gov.tw/" target="_blank" rel="noopener">中央氣象署開放資料平台</a></td><td>同上</td></tr>
+        <tr><td>潮位測站</td><td>經濟部水利署 大直橋水位站（划水預報標示的潮汐來源）</td><td>資料來源頁</td></tr>
+        <tr><td>地圖底圖（若使用）</td><td><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap 貢獻者</a></td><td>地圖角落</td></tr>
+        <tr><td>考場動線、口訣</td><td>實作測驗動線示意圖、口訣（動力小船駕訓班學習者提供）</td><td>資料來源頁、口訣卡註記</td></tr>
+        <tr><td>場地尺寸、船型參數</td><td>推估值，無外部來源</td><td>標示「推估」</td></tr>
+      </tbody>
+    </table></div>
+    <p class="meta" style="margin-top:8px">地標方向依 Google 地圖的美堤碼頭位置與河道走向設定，並參考划水預報的路線說明（從美堤碼頭旁下水，退潮往下游會穿過大直橋，再到劍潭山上的圓山大飯店）。</p>
+  </section>
+
+  <footer>獨立製作、僅供學習參考，非交通部航港局或任何考試、訓練單位之官方資料。場地尺寸依示意圖與口訣推估，實際以考場為準。</footer>
+</div>
+
+<script>
+/* 純幾何：不碰 DOM，之後可直接搬進 src/course/ */
+(function(root){
+  'use strict';
+  const D2R=Math.PI/180;
+  const norm=h=>((h%360)+360)%360;
+  const fv=h=>[Math.sin(h*D2R),Math.cos(h*D2R)];
+  const sv=h=>[Math.cos(h*D2R),-Math.sin(h*D2R)];
+  const add=(a,b)=>[a[0]+b[0],a[1]+b[1]];
+  const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
+  const mul=(a,k)=>[a[0]*k,a[1]*k];
+  const hdg=(dx,dy)=>norm(Math.atan2(dx,dy)/D2R);
+  const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+
+  function catmull(pts,n){
+    const out=[];
+    for(let i=0;i<pts.length-1;i++){
+      const p0=pts[Math.max(0,i-1)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(pts.length-1,i+2)];
+      for(let j=0;j<n;j++){
+        const t=j/n,t2=t*t,t3=t2*t;
+        const c=k=>0.5*((2*p1[k])+(-p0[k]+p2[k])*t+(2*p0[k]-5*p1[k]+4*p2[k]-p3[k])*t2+(-p0[k]+3*p1[k]-3*p2[k]+p3[k])*t3);
+        out.push([c(0),c(1)]);
+      }
+    }
+    out.push(pts[pts.length-1]);
+    return out;
+  }
+  function line(a,b,n){const o=[];for(let i=0;i<=n;i++)o.push([a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n]);return o;}
+  function posesFromPath(pts,mode){
+    return pts.map((p,i)=>{
+      const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)];
+      let h=hdg(b[0]-a[0],b[1]-a[1]);
+      if(mode==='rev')h=norm(h+180);
+      return {x:p[0],y:p[1],h};
+    });
+  }
+  /* dh>0 右轉（順時針），dh<0 左轉 */
+  function arcTurn(c,r,h0,dh){
+    const n=Math.max(8,Math.round(Math.abs(dh)/5)),out=[],k=dh>0?-r:r;
+    for(let i=0;i<=n;i++){const h=h0+dh*i/n,s=sv(h);out.push({x:c[0]+k*s[0],y:c[1]+k*s[1],h:norm(h)});}
+    return out;
+  }
+
+  const BOATS={
+    strategy:{key:'strategy',name:'戰略',L:9.5,B:3.0,hp:250,vAccel:26},
+    s168:{key:'s168',name:'168',L:7.5,B:2.6,hp:115,vAccel:24}
+  };
+
+  /* 'ebb' 鍵＝左靠版面（水流往圖右、船頭朝圓山頂流）；另一版對 x=0 鏡像，但人員收救的球永遠放右舷 */
+  function buildRoute(tide,boat){
+    const m=tide==='ebb'?1:-1;
+    const P=(x,y)=>[m*x,y];
+    const H=h=>norm(m===1?h:360-h);
+    const {L,B}=boat, L2=L/2;
+    const turnR=m===1?'右':'左', awayDir=m===1?'左':'右', shoreDir=m===1?'左':'右', offDir=m===1?'右':'左';
+    const items=[];
+    const pose=(p,h)=>({x:p[0],y:p[1],h:norm(h)});
+    const item=(id,name,src)=>{const it={id,name,src,segs:[],cps:[],done:null,doneText:''};items.push(it);return it;};
+    const seg=(it,mode,poses,v)=>it.segs.push({mode,poses,v});
+    const cp=(it,p,text)=>it.cps.push({x:p[0],y:p[1],text});
+
+    const pole=P(-31,0);
+    const berthC=P(-26,0.3+B/2), hB=H(270), berth=pose(berthC,hB);
+
+    const i0=item(0,'開始','草稿');
+    seg(i0,'hold',[berth,berth]);
+    cp(i0,berthC,'穿救生衣、開船前檢查');
+    cp(i0,berthC,'空檔發動');
+    cp(i0,berthC,'報告開始');
+    i0.done=berth; i0.doneText='報告完成、解纜後';
+
+    const i1=item(1,'離岸','口訣');
+    const bowP=add(berthC,mul(fv(hB),L2));
+    const pv=[];for(let k=0;k<=12;k++){const h=hB-m*45*k/12;pv.push(pose(sub(bowP,mul(fv(h),L2)),h));}
+    seg(i1,'pivot',pv);
+    const h45=H(225), c1=[pv[12].x,pv[12].y], c2=add(c1,mul(fv(h45),-10));
+    seg(i1,'rev',posesFromPath(line(c1,c2,10),'rev'),7);
+    const stern=sub(c2,mul(fv(h45),L2)), P0=add(stern,mul(fv(h45),0.2*L));
+    const rt=[];for(let k=0;k<=12;k++){const t=k/12,h=h45+m*45*t,Pp=add(P0,[m*3*t,0.6*t]);rt.push(pose(add(Pp,mul(fv(h),0.3*L)),h));}
+    seg(i1,'rev',rt,5);
+    const E1=rt[12], revY=E1.y;
+    cp(i1,bowP,'向岸舵（'+shoreDir+'）、進檔不加油（水流大可加一點油）');
+    cp(i1,c1,'尾開 45 度');
+    cp(i1,c1,'空檔、回正舵，說「叭叭叭」');
+    cp(i1,add(c1,mul(fv(h45),-3)),'倒車加油 1800 rpm');
+    cp(i1,c2,'倒退約 10 公尺 → 向岸舵（'+shoreDir+'）');
+    cp(i1,[E1.x,E1.y],'快跟碼頭平行 → 回正舵');
+    cp(i1,[E1.x,E1.y],'對準最高大樓');
+    i1.done=E1; i1.doneText='船身與碼頭平行、船尾對準最高大樓';
+
+    const i2=item(2,'直線倒車','口訣');
+    /* 直線倒車：沿航道倒退，末段倒退到浮球列高度的後退點（同示意圖） */
+    const revEnd=P(40,revY), back=P(80,28);
+    seg(i2,'rev',posesFromPath(line([E1.x,E1.y],revEnd,24),'rev'),6);
+    seg(i2,'rev',posesFromPath(catmull([revEnd,P(52,revY+1.5),P(62,21.5),P(72,27.3),back],8),'rev'),4);
+    cp(i2,[E1.x+m*6,revY],'對齊最高大樓（回頭看船尾）');
+    cp(i2,P(15,revY),'偏了就修：打舵方向＝船尾轉向');
+    cp(i2,back,'倒退到後退點（浮球列高度），空檔');
+    i2.done=pose(back,hB); i2.doneText='到達後退點';
+
+    const i3=item(3,'S 型','草稿');
+    /* S 型左進：直線後退後往外側靠，第 1 顆球在左舷 → 第 2 顆右舷 → 第 3 顆左舷 */
+    /* S 型：第 1 顆從碼頭側通過（示意圖第一個弧在右球下方）。漲潮右靠時＝船往右靠、球在左舷（左進） */
+    const sideIn=m===1?'左':'右', b1=m===1?'右':'左', b2=m===1?'左':'右';
+    const sPts=[[80,28],[62,27],[45,23.5],[30,23],[15,30],[0,37],[-15,30],[-30,23],[-45,24],[-52,24]].map(p=>P(p[0],p[1]));
+    seg(i3,'fwd',posesFromPath(catmull(sPts,10),'fwd'),10);
+    cp(i3,P(55,26),'直線後退後，船往'+sideIn+'（碼頭側）靠');
+    cp(i3,P(30,23),'第 1 顆：球在'+b1+'舷'+(m===1?'':'（左進）')+'，提早轉舵');
+    cp(i3,P(0,37),'第 2 顆：球在'+b2+'舷（船走外側），過球就回舵');
+    cp(i3,P(-30,23),'第 3 顆：球在'+b1+'舷，頂流往前出');
+    i3.done=pose(P(-52,24),hB); i3.doneText='通過第 3 顆浮球';
+
+    const i4=item(4,'90 度轉向（一）','口訣');
+    seg(i4,'fwd',posesFromPath(line(P(-52,24),P(-62,24),4),'fwd'),9);
+    const a4=arcTurn(P(-62,33),9,H(270),m*90); seg(i4,'fwd',a4,6);
+    cp(i4,P(-55,24),'喊「'+turnR+' 90 度」');
+    cp(i4,P(-62,24),'喊「'+turnR+'滿舵」，轉滿 3 圈');
+    cp(i4,[a4[a4.length-5].x,a4[a4.length-5].y],'接近新航向，提前回舵');
+    cp(i4,[a4[a4.length-1].x,a4[a4.length-1].y],'喊「90 度到」');
+    i4.done=a4[a4.length-1]; i4.doneText='航向轉到位（±5°）、舵回正';
+
+    const i5=item(5,'90 度轉向（二）','口訣');
+    seg(i5,'fwd',posesFromPath(line(P(-71,33),P(-71,46),6),'fwd'),9);
+    const a5=arcTurn(P(-62,46),9,H(0),m*90); seg(i5,'fwd',a5,6);
+    cp(i5,P(-71,40),'喊「'+turnR+' 90 度」');
+    cp(i5,P(-71,46),'喊「'+turnR+'滿舵」，轉滿 3 圈');
+    cp(i5,[a5[a5.length-5].x,a5[a5.length-5].y],'接近新航向，提前回舵');
+    cp(i5,[a5[a5.length-1].x,a5[a5.length-1].y],'喊「90 度到」');
+    i5.done=a5[a5.length-1]; i5.doneText='航向轉到位（±5°）、舵回正';
+
+    const i6=item(6,'直線加速','口訣');
+    const AY=55, a6e=P(195,AY);
+    seg(i6,'fwd',posesFromPath(line(P(-62,AY),a6e,40),'fwd'),34);
+    cp(i6,P(-50,AY),'喊「直線加速」');
+    cp(i6,P(-25,AY),'船頭對準最高大樓');
+    cp(i6,P(60,AY),'加速並維持約 '+boat.vAccel+' 節');
+    cp(i6,a6e,'經過搜救球：考官說「科目完成」');
+    i6.done=pose(a6e,H(90)); i6.doneText='船身經過搜救球正橫';
+
+    const i7=item(7,'人員收救','口訣');
+    seg(i7,'fwd',posesFromPath(line(a6e,P(245,AY),10),'fwd'),20);
+    const ut=arcTurn(P(245,AY+30),30,H(90),-m*180); seg(i7,'fwd',ut,18);
+    const M=P(195,AY+30), hA=H(240);
+    const stopC=sub(add(M,mul(fv(hA),L/3)),mul(sv(hA),B/2+1));
+    const Uend=[ut[ut.length-1].x,ut[ut.length-1].y];
+    const Q=sub(stopC,mul(fv(hA),15));
+    seg(i7,'fwd',posesFromPath(catmull([Uend,add(Uend,mul(fv(H(270)),8)),Q,stopC],10),'fwd'),7);
+    cp(i7,P(207,AY),'自己記得減速，回 18 節');
+    cp(i7,P(275,AY+30),'18 節'+awayDir+'迴轉');
+    cp(i7,Uend,'喊「人員收救」');
+    cp(i7,Q,'頂流慢速接近，球放右舷');
+    cp(i7,sub(stopC,mul(fv(hA),4)),'球到右舷中段：倒車煞停、空檔');
+    cp(i7,M,'右舷船尾人員用 1.5 m 竿子碰球');
+    i7.done=pose(stopC,hA); i7.doneText='竿子碰到球（船停、空檔）';
+
+    const i8=item(8,'靠岸','口訣');
+    const hD=H(225), bowA=sub(pole,mul(fv(hD),5.66)), cA=sub(bowA,mul(fv(hD),L2)), lS=sub(cA,mul(fv(hD),18));
+    const dhD=-m*45, rr=10, sgn=dhD>0?-1:1, h0=H(270);
+    const cc=sub(lS,mul(sv(hD),sgn*rr)), aStart=add(cc,mul(sv(h0),sgn*rr)), laneY=aStart[1];
+    /* 科目完成後：倒退到搜救球後方（下流側）待命，自己控船頂流保持位置，等考官說「科目靠岸」 */
+    const Wt=sub(sub(M,mul(fv(hA),10)),mul(sv(hA),B/2+1));
+    seg(i8,'rev',posesFromPath(line(stopC,Wt,8),'rev'),3);
+    seg(i8,'hold',[pose(Wt,hA),pose(Wt,hA)],3.2);
+    seg(i8,'fwd',posesFromPath(catmull([Wt,P(172,72),P(125,47),P(80,laneY),P(40,laneY),aStart],10),'fwd'),16);
+    seg(i8,'fwd',arcTurn(cc,rr,h0,dhD),6);
+    seg(i8,'fwd',posesFromPath(line(lS,cA,10),'fwd'),4);
+    const bl=[];for(let k=0;k<=16;k++){const t=k/16,e=t*t*(3-2*t);bl.push({x:cA[0]+(berthC[0]-cA[0])*e,y:cA[1]+(berthC[1]-cA[1])*e,h:norm(hD+(hB-hD)*e)});}
+    seg(i8,'blend',bl);
+    const bow10=sub(pole,mul(fv(hD),14.14)), c10=sub(bow10,mul(fv(hD),L2));
+    cp(i8,add(stopC,mul(fv(hA),-6)),'科目完成後，倒退到搜救球後方待命');
+    cp(i8,Wt,'自己控船、頂流保持位置；考官說「科目靠岸」才開始靠岸');
+    cp(i8,lS,'45 度進岸，對準目標桿子');
+    cp(i8,c10,'船頭距碼頭 10 公尺：D 檔（減速）');
+    cp(i8,cA,'3–5 公尺：離岸舵（'+offDir+'）');
+    cp(i8,[bl[8].x,bl[8].y],'船頭轉動時：空檔 → 向岸舵（'+shoreDir+'）→ R 檔煞停 → 空檔');
+    cp(i8,berthC,'停好後回正舵');
+    i8.done=berth; i8.doneText='靠妥、空檔、舵回正';
+
+    const i9=item(9,'結束','草稿');
+    seg(i9,'hold',[berth,berth]);
+    cp(i9,berthC,'空檔');
+    cp(i9,berthC,'繫纜');
+    cp(i9,berthC,'熄火、報告結束');
+    i9.done=berth; i9.doneText='報告結束';
+
+    items.forEach(it=>{
+      let len=0,rev=0;
+      it.segs.forEach(s=>{for(let i=1;i<s.poses.length;i++){const d=dist(s.poses[i],s.poses[i-1]);len+=d;if(s.mode==='rev')rev+=d;}});
+      it.len=len; it.rev=rev;
+    });
+
+    return {items,m,turnR,awayDir,shoreDir,offDir,obj:{
+      pole,berth,berthC,revY,laneY,back,M,uC:P(245,AY+30),
+      buoys:[{p:P(30,30),red:false},{p:P(0,30),red:true},{p:P(-30,30),red:false}],
+      dock:{x0:Math.min(m*-90,m*60),x1:Math.max(m*-90,m*60)},
+      E1:[E1.x,E1.y],revEnd,accelY:AY,waitP:Wt
+    }};
+  }
+
+  root.SimGeo={BOATS,buildRoute,norm,fv,sv,dist};
+})(typeof window!=='undefined'?window:globalThis);
+</script>
+
+<script>
+(function(){
+  'use strict';
+  const G=window.SimGeo;
+  const VIEWS={
+    full:{x0:-112,x1:302,y0:-14,y1:152},
+    dock:{x0:-86,x1:100,y0:-12,y1:62},
+    mini:{x0:-95,x1:290,y0:-10,y1:125},
+    minidock:{x0:-40,x1:95,y0:-6,y1:45},
+    minimob:{x0:150,x1:240,y0:62,y1:100}
+  };
+  const st={orient:'north',view:'full',tide:'flood',boat:'strategy',sel:'all',dims:false,playing:false,speed:2,t:0};
+  let route=G.buildRoute(st.tide,G.BOATS[st.boat]);
+  const svgNS='http://www.w3.org/2000/svg';
+  const f2=v=>(Math.round(v*100)/100).toString();
+  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+  function boatShape(L,B){
+    const s=`M0 ${f2(-L/2)} L${f2(B/2)} ${f2(-L/2+B*0.9)} L${f2(B/2)} ${f2(L/2)} L${f2(-B/2)} ${f2(L/2)} L${f2(-B/2)} ${f2(-L/2+B*0.9)} Z`;
+    return `<path class="m-hull" d="${s}" stroke-width="${f2(Math.max(0.12,B*0.06))}"/>`+
+      `<rect class="m-cab" x="${f2(-B*0.32)}" y="${f2(-L*0.16)}" width="${f2(B*0.64)}" height="${f2(L*0.3)}" rx="${f2(B*0.08)}"/>`+
+      `<rect class="m-ob" x="${f2(-B*0.13)}" y="${f2(L/2)}" width="${f2(B*0.26)}" height="${f2(L*0.08)}"/>`;
+  }
+
+  /* 場地座標：x＝示意圖右方、y＝離開碼頭。真實方位：+y 指向 196°（從北岸碼頭望向河中），+x 指向 286°（下游）。 */
+  const ROT=196, DR=Math.PI/180;
+  const EX=Math.sin((ROT+90)*DR), NX=Math.cos((ROT+90)*DR), EY=Math.sin(ROT*DR), NY=Math.cos(ROT*DR);
+  function drawMap(svg,o){
+    const v=o.rect||VIEWS[o.view]||VIEWS.full, R=o.route, m=R.m, ob=R.obj, boat=G.BOATS[o.boat];
+    const north=o.orient==='north';
+    const toW=(x,y)=>north?[x*EX+y*EY, x*NX+y*NY]:[x,y];
+    let b;
+    if(north){
+      const cs=[[v.x0,v.y0],[v.x1,v.y0],[v.x0,v.y1],[v.x1,v.y1]].map(c=>toW(c[0],c[1]));
+      b={x0:Math.min(...cs.map(c=>c[0])),x1:Math.max(...cs.map(c=>c[0])),y0:Math.min(...cs.map(c=>c[1])),y1:Math.max(...cs.map(c=>c[1]))};
+    } else b=v;
+    const W=b.x1-b.x0, Hh=b.y1-b.y0;
+    const pt=(x,y)=>{const w=toW(x,y);return [w[0]-b.x0,b.y1-w[1]];};
+    const P=(x,y)=>{const q=pt(x,y);return f2(q[0])+' '+f2(q[1]);};
+    const rot=north?ROT:0;
+    const k=o.mini?W/300:W/1000;
+    const fs=o.mini?0:13*k;
+    const flipS=m*(north?-1:1);
+    const A=a=>flipS===1?a:(a==='start'?'end':a==='end'?'start':a);
+    const rectPath=(x0,y0,x1,y1)=>`M${P(x0,y0)}L${P(x1,y0)}L${P(x1,y1)}L${P(x0,y1)}Z`;
+    const out=[];
+    svg.setAttribute('viewBox',`0 0 ${f2(W)} ${f2(Hh)}`);
+    svg.setAttribute('preserveAspectRatio','xMidYMid meet');
+    out.push(`<defs><marker id="ah-${o.id}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path class="m-arrow" d="M0 0L10 5L0 10z"/></marker></defs>`);
+    out.push(`<rect class="m-water" x="0" y="0" width="${f2(W)}" height="${f2(Hh)}"/>`);
+    const X0=v.x0-120, X1=v.x1+120;
+    if(!o.mini){
+      for(let x=Math.ceil(v.x0/10)*10;x<=v.x1;x+=10){const maj=x%50===0;out.push(`<path class="m-grid${maj?' major':''}" d="M${P(x,-4.5)}L${P(x,146)}" stroke-width="${f2(k*(maj?1.1:0.7))}"/>`);}
+      for(let y=0;y<=146;y+=10){const maj=y%50===0;out.push(`<path class="m-grid${maj?' major':''}" d="M${P(X0,y)}L${P(X1,y)}" stroke-width="${f2(k*(maj?1.1:0.7))}"/>`);}
+    }
+    // 兩岸
+    out.push(`<path class="m-land" d="${rectPath(X0,-400,X1,-4.5)}"/>`);
+    out.push(`<path class="m-landline" d="M${P(X0,-4.5)}L${P(X1,-4.5)}" stroke-width="${f2(k*1.4)}"/>`);
+    out.push(`<path class="m-land" d="${rectPath(X0,146,X1,500)}"/>`);
+    out.push(`<path class="m-landline" d="M${P(X0,146)}L${P(X1,146)}" stroke-width="${f2(k*1.4)}"/>`);
+    // 水流箭頭（左靠＝退潮，往 +x 下游）
+    const cl=o.mini?6.4*k:9*k;
+    for(let x=Math.ceil(v.x0/40)*40+20;x<v.x1;x+=40){for(const y of [42,82,118,138]){if(y>v.y1-4||y<v.y0+4)continue;
+      const a=[x-m*cl,y],e=[x+m*cl,y],h1=[x+m*cl*0.55,y+cl*0.35],h2=[x+m*cl*0.55,y-cl*0.35];
+      out.push(`<path class="m-cur" d="M${P(a[0],a[1])}L${P(e[0],e[1])}M${P(h1[0],h1[1])}L${P(e[0],e[1])}L${P(h2[0],h2[1])}" stroke-width="${f2(k*1.5)}"/>`);}}
+    // 碼頭
+    out.push(`<path class="m-dock" d="${rectPath(ob.dock.x0,-3,ob.dock.x1,0)}"/>`);
+    for(let x=ob.dock.x0+5;x<=ob.dock.x1;x+=15)out.push(`<path class="m-pile" d="${rectPath(x-0.7,-3.1,x+0.7,-1.7)}"/>`);
+    for(let x=ob.dock.x0+2;x<=ob.dock.x1;x+=6){const q=pt(x,-0.5);out.push(`<circle class="m-bollard" cx="${f2(q[0])}" cy="${f2(q[1])}" r="0.35"/>`);}
+    out.push(`<path class="m-pole" d="${rectPath(ob.pole[0]-0.6,-0.6,ob.pole[0]+0.6,0.6)}"/>`);
+    const bx0=Math.min(ob.E1[0],ob.revEnd[0]), bx1=Math.max(ob.E1[0],ob.revEnd[0]);
+    out.push(`<path class="m-band" d="${rectPath(bx0,ob.revY-2,bx1,ob.revY+2)}"/>`);
+    // 路線
+    const sel=o.sel;
+    R.items.forEach(it=>{
+      const dim=sel!=='all'&&sel!==it.id;
+      it.segs.forEach((s,si)=>{
+        if(s.mode==='hold')return;
+        const d=s.poses.map((p,i)=>(i?'L':'M')+P(p.x,p.y)).join('');
+        const w=(sel===it.id?3.4:2.4)*k*(o.mini?0.7:1);
+        const dash=s.mode==='rev'?` stroke-dasharray="${f2(w*2.4)} ${f2(w*2)}"`:'';
+        const last=si===it.segs.length-1||it.segs.slice(si+1).every(z=>z.mode==='hold');
+        out.push(`<path class="m-route${dim?' dim':''}" d="${d}" stroke-width="${f2(w)}"${dash}${last&&!o.mini?` marker-end="url(#ah-${o.id})"`:''}/>`);
+      });
+    });
+    // 浮球
+    const br=o.mini?Math.max(0.6,2.2*k):Math.max(0.5,3.4*k);
+    ob.buoys.forEach(bb=>{const q=pt(bb.p[0],bb.p[1]);out.push(`<circle class="${bb.red?'m-buoy-r':'m-buoy-w'}" cx="${f2(q[0])}" cy="${f2(q[1])}" r="${f2(br)}" stroke-width="${f2(br*0.35)}"/>`);});
+    if(ob.waitP){const q=pt(ob.waitP[0],ob.waitP[1]);out.push(`<circle class="m-wait" cx="${f2(q[0])}" cy="${f2(q[1])}" r="7" stroke-width="${f2(k*1.2)}" stroke-dasharray="${f2(k*3)} ${f2(k*2)}"/>`);}
+    {const q=pt(ob.M[0],ob.M[1]);out.push(`<circle class="m-mob" cx="${f2(q[0])}" cy="${f2(q[1])}" r="${f2(br*1.05)}" stroke-width="${f2(br*0.18)}"/>`);}
+    if(!o.mini){const s=2.4*k,bp=ob.back;out.push(`<path class="m-back" d="M${P(bp[0]-s,bp[1]-s)}L${P(bp[0]+s,bp[1]+s)}M${P(bp[0]-s,bp[1]+s)}L${P(bp[0]+s,bp[1]-s)}" stroke-width="${f2(k*1.4)}"/>`);}
+    if(o.reach){const p=o.pose,h=p.h,f=G.fv(h),s=G.sv(h),B=boat.B,L=boat.L;
+      const q=pt(p.x-f[0]*L*0.33+s[0]*B/2,p.y-f[1]*L*0.33+s[1]*B/2);
+      out.push(`<circle cx="${f2(q[0])}" cy="${f2(q[1])}" r="2" style="fill:var(--ok);fill-opacity:.22;stroke:var(--ok)" stroke-width=".12"/>`);}
+    // 「科目完成」
+    const occ=[];
+    if(!o.mini){
+      R.items.forEach(it=>{
+        if(!it.done||it.id===0||it.id===9)return; if(sel!=='all'&&sel!==it.id)return;
+        const s=4.2*k,q=pt(it.done.x,it.done.y); occ.push([it.done.x,it.done.y]);
+        out.push(`<g class="m-done" transform="translate(${f2(q[0])} ${f2(q[1])}) rotate(45)"><rect x="${f2(-s/2)}" y="${f2(-s/2)}" width="${f2(s)}" height="${f2(s)}"/></g>`);
+      });
+    }
+    if(!o.mini&&sel!=='all'){
+      const it=R.items[sel], r=5.6*k;
+      it.cps.forEach((c,i)=>{
+        let x=c.x,y=c.y,guard=0;
+        while(occ.some(q=>Math.hypot(q[0]-x,q[1]-y)<r*2.05)&&guard<12){y+=r*2.15;guard++;}
+        occ.push([x,y]); const q=pt(x,y);
+        out.push(`<g class="m-cp"><circle cx="${f2(q[0])}" cy="${f2(q[1])}" r="${f2(r)}" stroke-width="${f2(k*1.6)}"/><text x="${f2(q[0])}" y="${f2(q[1]+r*0.42)}" text-anchor="middle" font-size="${f2(r*1.2)}">${i+1}</text></g>`);
+      });
+    }
+    // 文字
+    if(!o.mini){
+      const Ts=(sx,sy,txt,cls,anchor,size)=>out.push(`<text class="m-lbl ${cls||''}" x="${f2(sx)}" y="${f2(sy)}" font-size="${f2(size||fs)}" stroke-width="${f2((size||fs)*0.32)}" text-anchor="${anchor||'middle'}">${esc(txt)}</text>`);
+      const T=(x,y,txt,cls,anchor)=>{const q=pt(x,y);Ts(q[0],q[1],txt,cls,anchor);};
+      T(m*45,v.y0+0.3*fs,'北岸・美堤碼頭（考試碼頭）','land');
+      T(ob.pole[0],v.y0+0.65*fs,'目標桿子','land muted');
+      T(ob.berthC[0]-m*(boat.L/2+2),0.6,'泊位','',A('end'));
+      T(ob.back[0]+m*4,ob.back[1]-1.5,'後退點','',A('start'));
+      T(m*20,ob.revY-7.5,'倒車航道（容許 ±2 m）','muted');
+      T(0,47,'S 型浮球 ×3','muted');
+      T(ob.M[0]+m*5,ob.M[1]+3,'搜救球','',A('start'));
+      T(m*70,59,'直線加速 → 戰略 26 kn・168 24 kn','route');
+      T(ob.uC[0],ob.uC[1]-1.5,'18 節迴轉','route');
+      if(ob.waitP)T(ob.waitP[0]+m*9,ob.waitP[1]-9,'待命區（等「科目靠岸」）','route',A('start'));
+      T(m*-78,40,'90° 轉向 ×2','route',A('end'));
+      T(m*60,ob.laneY+3,'靠岸回航','muted');
+      T(0,149,'南岸（濱江街側）','land muted');
+      // 上下游地標：+x＝下游，螢幕上的左右依方位而定
+      const ds=north?-1:1, midY=pt(0,34)[1];
+      const dnX=ds>0?W-3*k*3:3*k*3, upX=ds>0?3*k*3:W-3*k*3;
+      Ts(dnX,midY,ds>0?'下游：最高大樓、大直橋、圓山大飯店 →':'← 下游：最高大樓、大直橋、圓山大飯店','',ds>0?'end':'start');
+      Ts(dnX,midY+fs*1.15,'直線倒車、直線加速都對準最高大樓','muted',ds>0?'end':'start',fs*0.85);
+      Ts(upX,midY,ds>0?'← 上游：麥帥橋、內湖':'上游：麥帥橋、內湖 →','',ds>0?'start':'end');
+      const flowR=m*ds>0;
+      T(0,125,(flowR?'水流 →':'← 水流')+'（'+(m===1?'退潮・左靠':'漲潮・右靠')+'，頂流操作）','muted');
+      if(!north){
+        const axY=Math.min(v.y1,146)-1-0.78*fs;
+        for(let x=Math.ceil(v.x0/50)*50;x<=v.x1;x+=50){const q=pt(x,axY);out.push(`<text class="m-axis" x="${f2(q[0])}" y="${f2(q[1])}" font-size="${f2(fs*0.78)}" text-anchor="middle">${x}</text>`);}
+      }
+      // 比例尺與指北
+      const sbx=W-50-6*k*3, sby=Hh-4*k*3;
+      out.push(`<path d="M${f2(sbx)} ${f2(sby)}H${f2(sbx+50)}M${f2(sbx)} ${f2(sby-1)}V${f2(sby+1)}M${f2(sbx+50)} ${f2(sby-1)}V${f2(sby+1)}" style="stroke:var(--ink);fill:none" stroke-width="${f2(k*1.4)}"/>`);
+      out.push(`<text class="m-axis" x="${f2(sbx+25)}" y="${f2(sby-1.8)}" font-size="${f2(fs*0.78)}" text-anchor="middle">50 m</text>`);
+      const nx=W-10*k*3, ny=12*k*3, nl=7*k*3;
+      out.push(`<g transform="translate(${f2(nx)} ${f2(ny)}) rotate(${north?0:-ROT})"><path d="M0 ${f2(-nl)}L${f2(nl*0.4)} ${f2(nl*0.6)}L0 ${f2(nl*0.25)}L${f2(-nl*0.4)} ${f2(nl*0.6)}Z" style="fill:var(--ink)"/></g>`);
+      out.push(`<text class="m-axis" x="${f2(nx)}" y="${f2(ny+nl*1.9)}" font-size="${f2(fs*0.8)}" text-anchor="middle">北</text>`);
+    }
+    if(o.dims&&!o.mini){
+      const D=(a,e,txt,anchor,dx,dy)=>{out.push(`<path class="m-dimline" d="M${P(a[0],a[1])}L${P(e[0],e[1])}" stroke-width="${f2(k*1.1)}" stroke-dasharray="${f2(k*3)} ${f2(k*2)}"/>`);
+        if(!txt)return; const q=pt((a[0]+e[0])/2,(a[1]+e[1])/2);
+        out.push(`<text class="m-lbl muted" x="${f2(q[0]+(dx||0)*(north?-1:1))}" y="${f2(q[1]+(dy||0)*(north?-1:1))}" font-size="${f2(fs*0.9)}" stroke-width="${f2(fs*0.3)}" text-anchor="${anchor?A(anchor):'middle'}">${esc(txt)}</text>`);};
+      D([0,41.5],[m*30,41.5],'30 m',null,0,fs);
+      D([m*-30,41.5],[0,41.5],'30 m',null,0,fs);
+      const rx=m*-86;
+      D([rx,0],[rx,ob.revY],'倒車航道 '+ob.revY.toFixed(1)+' m','start',m*3,0);
+      D([rx,ob.revY],[rx,30],'浮球列 30 m','start',m*3,0);
+      D([rx,30],[rx,ob.accelY],'加速航道 '+ob.accelY+' m','start',m*3,0);
+      D([ob.uC[0],ob.uC[1]],[ob.uC[0]+m*30,ob.uC[1]],'R 30 m',null,0,4*k);
+      D([ob.M[0],ob.accelY],[ob.M[0],ob.M[1]],'30 m','start',m*2,0);
+      D([m*-62,33],[m*-71,33],'R 9 m',null,0,4*k);
+    }
+    // 船
+    const boatG=(p,cls,id)=>{const q=pt(p.x,p.y);return `<g${id?` id="${id}"`:''}${cls?` class="${cls}"`:''} transform="translate(${f2(q[0])} ${f2(q[1])}) rotate(${f2(p.h+rot)})">${boatShape(boat.L,boat.B)}</g>`;};
+    if(o.ghost)out.push(boatG(o.ghost,'m-ghost'));
+    out.push(boatG(o.pose||ob.berth,'','boat-'+o.id));
+    svg.innerHTML=out.join('');
+    svg._pt=pt; svg._rot=rot;
+  }
+
+  // timeline
+  let timeline=[], total=0;
+  function buildTimeline(){
+    timeline=[]; let t=0;
+    route.items.forEach(it=>it.segs.forEach(sg=>{
+      const ps=sg.poses, cum=[0];
+      for(let i=1;i<ps.length;i++)cum.push(cum[i-1]+G.dist(ps[i],ps[i-1]));
+      const len=cum[cum.length-1];
+      let dur;
+      if(sg.mode==='hold')dur=sg.v||1.6; else if(sg.mode==='pivot')dur=2.6; else if(sg.mode==='blend')dur=3.2; else dur=Math.max(0.6,len/sg.v);
+      timeline.push({item:it.id,ps,cum,len,t0:t,t1:t+dur}); t+=dur;
+    }));
+    total=t;
+  }
+  function lerpPose(a,b,w){const dh=((b.h-a.h+540)%360)-180;return {x:a.x+(b.x-a.x)*w,y:a.y+(b.y-a.y)*w,h:G.norm(a.h+dh*w)};}
+  function poseAt(t){
+    const s=timeline.find(z=>t<z.t1)||timeline[timeline.length-1];
+    const u=Math.min(1,Math.max(0,(t-s.t0)/(s.t1-s.t0)));
+    if(s.len<1e-6){const fI=u*(s.ps.length-1),i=Math.floor(fI);return Object.assign({item:s.item},lerpPose(s.ps[i],s.ps[Math.min(i+1,s.ps.length-1)],fI-i));}
+    const d=u*s.len; let i=1; while(i<s.cum.length-1&&s.cum[i]<d)i++;
+    const w=(d-s.cum[i-1])/Math.max(1e-6,s.cum[i]-s.cum[i-1]);
+    return Object.assign({item:s.item},lerpPose(s.ps[i-1],s.ps[i],w));
+  }
+  function startPose(id){const it=route.items[id];return it.segs[0].poses[0];}
+  function itemProgressPose(id,frac){
+    const it=route.items[id]; const all=[];it.segs.forEach(s=>s.poses.forEach(p=>all.push(p)));
+    return all[Math.min(all.length-1,Math.max(0,Math.round(frac*(all.length-1))))];
+  }
+
+  // UI
+  const mapEl=document.getElementById('map'), nowEl=document.getElementById('now');
+  /* 選定科目的完整範圍：路線＋檢查點，四周留白，碼頭附近的科目一併框進碼頭 */
+  function itemRect(id){
+    const it=route.items[id], xs=[], ys=[];
+    it.segs.forEach(sg=>sg.poses.forEach(p=>{xs.push(p.x);ys.push(p.y);}));
+    it.cps.forEach(c=>{xs.push(c.x);ys.push(c.y);});
+    if([0,1,8,9].includes(id)){ys.push(-8);}
+    let x0=Math.min(...xs)-14,x1=Math.max(...xs)+14,y0=Math.min(...ys)-10,y1=Math.max(...ys)+14;
+    if(x1-x0<70){const c=(x0+x1)/2;x0=c-35;x1=c+35;}
+    if(y1-y0<40){const c=(y0+y1)/2;y0=c-20;y1=c+20;}
+    return {x0,x1,y0:Math.max(y0,-14),y1:Math.min(y1,152)};
+  }
+  function renderMap(pose){
+    const sel=st.sel;
+    let p=pose, ghost=null;
+    if(!p){ if(sel==='all'){p=route.obj.berth;} else {p=startPose(sel); const d=route.items[sel].done; if(d&&(d.x!==p.x||d.y!==p.y))ghost=d;} }
+    drawMap(mapEl,{id:'main',orient:st.orient,view:st.view,rect:(st.view==='item'&&sel!=='all')?itemRect(sel):null,route,boat:st.boat,sel,dims:st.dims,pose:p,ghost});
+  }
+  function setBoatPose(p){
+    const g=document.getElementById('boat-main'); if(!g)return;
+    const q=mapEl._pt(p.x,p.y); g.setAttribute('transform',`translate(${f2(q[0])} ${f2(q[1])}) rotate(${f2(p.h+mapEl._rot)})`);
+  }
+  const fmt=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
+
+  function renderChips(){
+    const el=document.getElementById('chips');
+    const names=route.items.map(it=>it.name);
+    el.innerHTML=`<button type="button" data-sel="all" aria-pressed="${st.sel==='all'}">全部科目</button>`+
+      names.map((n,i)=>`<button type="button" data-sel="${i}" aria-pressed="${st.sel===i}"><span class="num">${i}</span>${esc(n)}</button>`).join('');
+  }
+  function renderPanel(){
+    const el=document.getElementById('itemPanel');
+    if(st.sel==='all'){
+      const tl=route.items.reduce((a,it)=>a+it.len,0), tr=route.items.reduce((a,it)=>a+it.rev,0);
+      el.innerHTML=`<h3>整套考試路線</h3><p class="meta">${esc(G.BOATS[st.boat].name)}・${st.tide==='ebb'?'左靠・退潮：水流往下游（大直橋方向），船頭朝上游頂流':'右靠・漲潮：水流往上游，船頭朝下游（圓山大飯店方向）頂流'}</p>`+
+        `<p>全程理想路線約 <b class="num">${tl.toFixed(0)} m</b>，其中倒車約 <b class="num">${tr.toFixed(0)} m</b>。點上方科目看該科的口訣檢查點；按「播放動線」可看船依序走完十個科目。</p>`+
+        `<p class="meta">菱形標記是考官說「科目完成」的位置。直線加速的「科目完成」在經過搜救球時，考生要自己記得減速回 18 節。</p>`;
+      return;
+    }
+    const it=route.items[st.sel];
+    const src=it.src==='口訣'?'<span class="badge assoc">口訣</span>':'<span class="badge draft">口訣草稿</span>';
+    el.innerHTML=`<h3><span class="num" style="color:var(--route)">${it.id}</span> ${esc(it.name)}${src}</h3>`+
+      `<p class="meta">路線約 <span class="num">${it.len.toFixed(0)} m</span>${it.rev>0.5?`（倒車 <span class="num">${it.rev.toFixed(0)} m</span>）`:''}</p>`+
+      `<ol class="cps">${it.cps.map((c,i)=>`<li><span class="k">${i+1}</span><span>${esc(c.text)}</span></li>`).join('')}</ol>`+
+      `<div class="donebox"><span class="diamond" aria-hidden="true"></span><span>考官「科目完成」：${esc(it.doneText)}</span></div>`;
+  }
+  function renderSummary(){
+    const R=route, b=G.BOATS[st.boat], o=R.obj, L=n=>R.items[n].len.toFixed(0);
+    const rows=[
+      ['0','開始','泊位，船頭頂流、'+(st.tide==='ebb'?'左':'右')+'靠','—','穿救生衣、檢查、空檔發動','報告完成'],
+      ['1','離岸','泊位 → 倒車航道',L(1),'尾開 45°、倒退約 10 m、倒車 1800 rpm','與碼頭平行、對準最高大樓'],
+      ['2','直線倒車','順流倒退到後退點',L(2),'航道離碼頭約 '+o.revY.toFixed(1)+' m、容許 ±2 m','到達後退點'],
+      ['3','S 型','後退後往外側靠，左進（第 1 顆球在左舷），頂流前進',L(3),'浮球間距 30 m、離球約 7 m','通過第 3 顆浮球'],
+      ['4','90 度轉向（一）',R.turnR+'轉 90°',L(4),'迴轉半徑約 9 m','航向到位'],
+      ['5','90 度轉向（二）',R.turnR+'轉 90°',L(5),'兩彎之間約 13 m 直線','航向到位'],
+      ['6','直線加速','順流直線',L(6),b.name+' '+b.vAccel+' kn、航道離碼頭 '+o.accelY+' m','經過搜救球正橫'],
+      ['7','人員收救','自行減速、'+R.awayDir+'迴轉、頂流接近',L(7),'回 18 kn、迴轉半徑約 30 m、球放右舷','竿子碰到球'],
+      ['8','靠岸','搜救球後方待命 → 考官「科目靠岸」→ 回航、45° 進岸',L(8),'回航離碼頭約 '+o.laneY.toFixed(0)+' m；10 m D 檔；3–5 m 離岸舵','靠妥、空檔、舵正'],
+      ['9','結束','泊位','—','空檔、繫纜、熄火','報告結束']
+    ];
+    document.getElementById('summary').innerHTML='<thead><tr><th>科目</th><th>路線</th><th>長度 m</th><th>主要數值</th><th>「科目完成」時機</th></tr></thead><tbody>'+
+      rows.map(r=>`<tr><td><span class="num" style="color:var(--route);font-weight:600">${r[0]}</span> ${esc(r[1])}</td><td>${esc(r[2])}</td><td class="num">${r[3]}</td><td>${esc(r[4])}</td><td>${esc(r[5])}</td></tr>`).join('')+'</tbody>';
+  }
+  function renderAssume(){
+    const o=route.obj;
+    const items=[
+      '浮球間距 30 m、浮球列離碼頭 30 m：依示意圖比例推估。',
+      '離岸「10 公尺向岸舵」圖上解讀為倒退約 10 m 後打向岸舵，推得倒車航道離碼頭約 '+o.revY.toFixed(1)+' m。若是指船尾離碼頭 10 m，航道會更靠近碼頭。',
+      '後退點在浮球列高度（同示意圖），直線倒車末段倒退到這裡。',
+      '直線加速航道離碼頭 '+o.accelY+' m；搜救球在航道外側 30 m，船經過它的正橫時考官說「科目完成」。',
+      '人員收救科目完成後，船倒退到搜救球後方約 10 m（下流側）待命，自己頂流保持位置；考官說「科目靠岸」才開始靠岸。待命區位置為推估。',
+      '18 節迴轉往遠離碼頭那側，半徑約 30 m；河寬假設 150 m。',
+      '靠岸回航走浮球列與倒車航道之間，再 45° 對準目標桿子進岸。',
+      '碼頭為北岸美堤碼頭（Google 地圖 25.075395, 121.556556）。河道約 286°（下游，往大直橋、圓山大飯店）／106°（上游）。動線示意圖碼頭在下方時右邊就是下游，和示意圖「退潮水流往右、頂流左靠」一致。',
+      '預設為漲潮右靠（同最後 1 天實作）：船頭朝下游頂流，S 型往圓山大飯店方向，後退後船往右（碼頭側）靠，第 1 顆球在左舷。退潮左靠時整個場地鏡像，S 型往上游麥帥橋方向（使用者確認）。'
+    ];
+    document.getElementById('assume').innerHTML=items.map(t=>`<li>${esc(t)}</li>`).join('');
+  }
+  function renderMinis(){
+    document.querySelectorAll('svg.mini').forEach((el,idx)=>{
+      const r=G.buildRoute('flood',G.BOATS.strategy);
+      const which=el.dataset.mini, t=parseFloat(el.dataset.t||'0');
+      const sel=which==='all'?'all':parseInt(which,10);
+      const pose=sel==='all'?r.obj.berth:(function(){const it=r.items[sel];const all=[];it.segs.forEach(s=>s.poses.forEach(p=>all.push(p)));return all[Math.round(t*(all.length-1))];})();
+      drawMap(el,{id:'mini'+idx,orient:'north',view:el.dataset.view||'mini',route:r,boat:'strategy',sel,dims:false,pose,mini:true,reach:sel===7});
+    });
+  }
+  function renderAll(pose){renderChips();renderPanel();renderMap(pose);}
+
+  function setPressed(groupKey,val){
+    document.querySelectorAll(`.seg[data-k="${groupKey}"] button`).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===val)));
+  }
+  document.querySelectorAll('.seg[data-k]').forEach(g=>g.addEventListener('click',e=>{
+    const b=e.target.closest('button'); if(!b)return;
+    const key=g.dataset.k, val=b.dataset.v;
+    setPressed(key,val);
+    if(key==='view')st.view=val;
+    if(key==='orient')st.orient=val;
+    if(key==='dims')st.dims=val==='on';
+    if(key==='tide'||key==='boat'){st[key]=val;route=G.buildRoute(st.tide,G.BOATS[st.boat]);buildTimeline();renderSummary();renderAssume();if(st.playing){st.t=0;}}
+    renderAll(st.playing?poseAt(st.t):null);
+  }));
+  document.getElementById('chips').addEventListener('click',e=>{
+    const b=e.target.closest('button'); if(!b)return;
+    stop(); st.sel=b.dataset.sel==='all'?'all':parseInt(b.dataset.sel,10);
+    if(st.sel==='all'){if(st.view==='item'){st.view='full';setPressed('view','full');}}
+    else {st.view='item';setPressed('view','item');}
+    nowEl.textContent=''; renderAll();
+  });
+  const playBtn=document.getElementById('play');
+  document.getElementById('speed').addEventListener('change',e=>{st.speed=parseFloat(e.target.value)||2;});
+  let last=0;
+  function stop(){st.playing=false;playBtn.textContent='▶ 播放動線';}
+  function tick(ts){
+    if(!st.playing)return;
+    const dt=last?Math.min(0.05,(ts-last)/1000):0; last=ts;
+    st.t+=dt*st.speed;
+    if(st.t>=total){st.t=total;stop();}
+    const p=poseAt(st.t);
+    if(p.item!==st.sel){st.sel=p.item;renderAll(p);} else setBoatPose(p);
+    const it=route.items[p.item];
+    nowEl.innerHTML=`<b>${it.id} ${esc(it.name)}</b>・${fmt(st.t/st.speed)} / ${fmt(total/st.speed)}${st.playing?'':'・播放完畢'}`;
+    if(st.playing)requestAnimationFrame(tick);
+  }
+  playBtn.addEventListener('click',()=>{
+    if(st.playing){stop();return;}
+    if(st.t>=total-0.01)st.t=0;
+    st.playing=true; last=0; playBtn.textContent='❚❚ 暫停';
+    requestAnimationFrame(tick);
+  });
+
+  buildTimeline(); renderSummary(); renderAssume(); renderAll(); renderMinis();
+})();
+</script>
