@@ -152,11 +152,11 @@ export function buildRoute(tide, boat, C) {
   // 8 靠岸（先在搜救球後方待命，等考官「科目靠岸」）
   const i8 = item(8, '口訣');
   const hD = H(225), bowA = sub(pole, mul(fv(hD), 5.66)), cA = sub(bowA, mul(fv(hD), L2)), lS = sub(cA, mul(fv(hD), 18));
-  // 岸上黃色參考柱：45° 進岸線延伸到步道邊那一根＝「第二根」（右靠數右邊、左靠數左邊）
-  const RP = C.refPosts || { y: -11.1, spacing: 6, toX: 95 };
+  // 碼頭上一排 6 根黃色高柱：45° 進岸線延伸碰到的那一根＝「第二根」（右靠數右邊、左靠數左邊）
+  const RP = C.refPosts || { y: -3.4, spacing: 18, count: 6 };
   const aimXb = C.poleX + (RP.y - 0) * 1;               // 退潮基準座標：225° 線每往岸 1 m，x 也減 1 m
   const refPosts = [];
-  for (let x = aimXb + RP.spacing; x >= -RP.toX; x -= RP.spacing) refPosts.push(P(x, RP.y));
+  for (let k = 0; k < (RP.count ?? 6); k++) refPosts.push(P(aimXb + RP.spacing * (1 - k), RP.y));
   const aimPost = P(aimXb, RP.y);
   const dhD = -m * 45, rr = 10, sgn = dhD > 0 ? -1 : 1, h0 = H(270);
   const cc = sub(lS, mul(sv(hD), sgn * rr)), aStart = add(cc, mul(sv(h0), sgn * rr)), laneY = aStart[1];
@@ -173,7 +173,7 @@ export function buildRoute(tide, boat, C) {
   const bow10 = sub(pole, mul(fv(hD), 14.14)), c10 = sub(bow10, mul(fv(hD), L2));
   cp(i8, add(stopC, mul(fv(hA), -6)), '科目完成後，倒退到搜救球後方待命');
   cp(i8, Wt, '自己控船、頂流保持位置；考官說「科目靠岸」才開始靠岸');
-  cp(i8, lS, `45 度進岸，對準岸上黃色柱子（${m === 1 ? '左' : '右'}邊第二根）`); cp(i8, c10, '船頭距碼頭 10 公尺：D 檔（減速）');
+  cp(i8, lS, `45 度進岸，對準碼頭黃色柱子（${m === 1 ? '左' : '右'}邊第二根）`); cp(i8, c10, '船頭距碼頭 10 公尺：D 檔（減速）');
   cp(i8, cA, `3–5 公尺：離岸舵（${offDir}）`);
   cp(i8, [bl[8].x, bl[8].y], `船頭轉動時：空檔 → 向岸舵（${shoreDir}）→ R 檔煞停 → 空檔`);
   cp(i8, berthC, '停好後回正舵');
