@@ -397,6 +397,11 @@ async function main() {
   }
 }
 
+// PWA：註冊 Service Worker（HTTPS 或本機才有；?debug 時不註冊，方便開發）
+if ('serviceWorker' in navigator && !new URLSearchParams(location.search).has('debug')) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('離線功能無法啟用', err)); });
+}
+
 main().catch((err) => {
   document.body.insertAdjacentHTML('afterbegin', `<p style="padding:12px;background:#fde8e6;color:#8a1c12">無法啟動模擬器：${err.message}。請用本機伺服器開啟（例如 <code>npm run serve</code>）。</p>`);
   console.error(err);

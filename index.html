@@ -7,6 +7,11 @@
   <meta name="description" content="動力小船術科考試模擬（美堤碼頭）。非官方，僅供練習參考。">
   <meta name="theme-color" content="#edf2f3">
   <link rel="stylesheet" href="src/styles.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
   <script type="importmap">
     { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js" } }
   </script>
@@ -146,7 +151,7 @@
       <h3>實體方向盤／手把</h3>
       <p class="note" id="gpStatus">沒有偵測到方向盤或手把</p>
       <label class="check"><input type="checkbox" id="gpEnabled" checked> 使用方向盤／手把</label>
-      <label class="field"><span>方向盤模式</span><select id="gpSteerMode"><option value="scaled">比例（打到底＝滿舵 3 圈）</option><option value="one">1：1（實際角度）</option><option value="rate">速率（手把搖桿）</option></select></label>
+      <label class="field"><span>方向盤模式</span><select id="gpSteerMode"><option value="scaled">比例（打到底＝滿舵 3 圈）</option><option value="one">1：1（實際角度；要 2160° 才轉得到滿舵）</option><option value="rate">速率（手把搖桿）</option></select></label>
       <label class="field"><span>轉向軸</span><select id="gpSteerAxis"></select></label>
       <label class="check"><input type="checkbox" id="gpSteerInvert"> 轉向反向</label>
       <div id="gpRangeRow"><label class="range"><span>方向盤總角度（度）</span><input type="range" id="gpRange" min="180" max="1080" step="30"></label></div>
