@@ -135,7 +135,7 @@ export function createMap(canvas) {
 
     // 5 秒後位置預測（對地速度向量）
     const vg = groundVelocity(s, world.last.current);
-    if (Math.hypot(vg[0], vg[1]) > 0.15) {
+    if (!world.moored && Math.hypot(vg[0], vg[1]) > 0.15) {
       line([[s.x, s.y], [s.x + vg[0] * 5, s.y + vg[1] * 5]], colors.accent, 2, [4, 3]);
       dot(s.x + vg[0] * 5, s.y + vg[1] * 5, 3, colors.accent);
     }
@@ -152,7 +152,7 @@ export function createMap(canvas) {
   function pickScale(m) { for (const v of [1, 2, 5, 10, 20, 50, 100, 200, 500]) if (v >= m) return v; return 1000; }
 
   function drawCompass(phi, world, plusY) {
-    const x = W - 64, y = 70, r = 44;
+    const r = Math.max(22, Math.min(44, Math.min(W, H) * 0.2)), x = W - r - 16, y = r + 14;
     ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.strokeStyle = colors.ink; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     // 螢幕上的角度：場地航向 h 在螢幕上相對向上的角度＝h − phi

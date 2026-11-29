@@ -2,67 +2,103 @@
 <html lang="zh-Hant-TW">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <title>美堤碼頭術科模擬器</title>
   <meta name="description" content="動力小船術科考試模擬（美堤碼頭）。非官方，僅供練習參考。">
+  <meta name="theme-color" content="#edf2f3">
   <link rel="stylesheet" href="src/styles.css">
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js" } }
+  </script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <b>美堤碼頭術科模擬器</b>
-      <span class="tag">M1・2D 空拍與船性</span>
-    </div>
-    <div class="topstatus">
-      <span id="stBoat" class="pill"></span>
-      <span id="stTide" class="pill"></span>
-      <button type="button" id="btnPause" class="btn">暫停</button>
-      <button type="button" id="btnPanel" class="btn only-narrow" aria-controls="panel" aria-expanded="false">設定</button>
-    </div>
-  </header>
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="brand"><b>美堤碼頭術科模擬器</b><span class="tag">M2</span></div>
+      <div class="topstatus">
+        <span id="stBoat" class="pill"></span>
+        <span id="stTide" class="pill"></span>
+        <button type="button" id="btnSound" class="btn" aria-pressed="false">開啟聲音</button>
+        <button type="button" id="btnFull" class="btn hide-desktop">全螢幕</button>
+        <button type="button" id="btnPause" class="btn">暫停</button>
+        <button type="button" id="btnPanel" class="btn" aria-controls="panel" aria-expanded="false">設定</button>
+      </div>
+    </header>
 
-  <main class="layout">
-    <section class="stage" aria-label="2D 空拍圖">
-      <canvas id="map" tabindex="0" aria-label="2D 空拍圖，鍵盤操作請先點一下地圖"></canvas>
-      <div id="hitFrame" class="hitframe" aria-hidden="true"></div>
-      <div id="toasts" class="toasts" aria-live="polite"></div>
+    <div class="stage" id="stage">
+      <div class="view3d" id="view3dBox">
+        <canvas id="view3d" aria-label="第一人稱駕駛畫面，拖曳可環視、雙擊回正"></canvas>
+        <div id="aimLine" class="aimline" hidden></div>
+        <div id="hitFrame" class="hitframe" aria-hidden="true"></div>
+        <div id="toasts" class="toasts" aria-live="polite"></div>
+        <div class="rotate-hint" id="rotateHint">轉成橫向駕駛更順手</div>
+      </div>
+
+      <div class="minimap" id="minimapBox">
+        <canvas id="map" tabindex="0" aria-label="2D 空拍圖"></canvas>
+        <button type="button" class="mapbtn" id="btnMapBig" aria-pressed="false">放大</button>
+      </div>
 
       <div class="hud" id="hud">
         <div class="cell big"><span>對地速度</span><b id="hSog">0.0</b><small>kn・對水 <span id="hStw">0.0</span></small></div>
         <div class="cell"><span>航向</span><b id="hHdg">000°</b><small id="hHdgName">—</small></div>
         <div class="cell"><span>檔位・轉速</span><b id="hGear">N</b><small><span id="hRpm">700</span> rpm</small></div>
-        <div class="cell wheelcell">
-          <span>方向盤</span>
-          <div class="wheelrow">
-            <svg viewBox="0 0 40 40" class="wheelicon" aria-hidden="true"><g id="wheelG"><circle cx="20" cy="20" r="16"/><line x1="20" y1="20" x2="20" y2="4"/><line x1="20" y1="20" x2="34" y2="28"/><line x1="20" y1="20" x2="6" y2="28"/><rect x="17.5" y="2" width="5" height="5" rx="1" class="top"/></g></svg>
-            <div><b id="hWheel">正舵</b><div class="wheelbar"><i id="hWheelBar"></i></div></div>
-          </div>
-        </div>
-        <div class="cell" id="hDockCell" hidden><span>離碼頭・夾角</span><b id="hDock">—</b><small id="hDockAng">—</small></div>
+        <div class="cell" id="hDockCell" hidden><span>離碼頭</span><b id="hDock">—</b><small id="hDockAng">—</small></div>
       </div>
 
-      <div class="lever" aria-label="單桿位置">
-        <span class="lmark d">D</span><span class="lmark n">N</span><span class="lmark r">R</span>
-        <div class="ltrack"><i id="leverHandle"></i></div>
+      <div class="views" role="group" aria-label="視角">
+        <button type="button" data-view="left">左</button>
+        <button type="button" data-view="front" aria-pressed="true">前</button>
+        <button type="button" data-view="right">右</button>
+        <button type="button" data-view="back">後</button>
+        <button type="button" data-view="chase">外</button>
+      </div>
+
+      <div class="wheelctl" id="wheelCtl">
+        <svg viewBox="0 0 100 100" id="wheelSvg" aria-label="方向盤，拖曳轉動">
+          <g id="wheelG">
+            <circle class="w-rim" cx="50" cy="50" r="40"/>
+            <line class="w-spoke" x1="50" y1="50" x2="50" y2="11"/><line class="w-spoke" x1="50" y1="50" x2="84" y2="70"/><line class="w-spoke" x1="50" y1="50" x2="16" y2="70"/>
+            <circle class="w-hub" cx="50" cy="50" r="9"/><rect class="w-top" x="45" y="5" width="10" height="10" rx="2"/>
+          </g>
+        </svg>
+        <div class="wheelinfo">
+          <b id="hWheel">正舵</b>
+          <div class="wheelbtns">
+            <button type="button" id="btnCenter" class="btn small">回正</button>
+            <button type="button" id="btnGyro" class="btn small" aria-pressed="false">陀螺儀</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="actions" role="group" aria-label="動作">
+        <button type="button" id="btnHorn">喇叭</button>
+        <button type="button" disabled title="M3 加入">喊話</button>
+        <button type="button" disabled title="人員收救時才能用（M3）">竿子</button>
+      </div>
+
+      <div class="leverctl">
+        <div class="ltrack" id="leverTrack" aria-label="單桿，上推前進、下拉倒車">
+          <span class="lmark d">D</span><span class="lmark n">N</span><span class="lmark r">R</span>
+          <i id="leverHandle"></i>
+        </div>
+        <b id="leverRpm">N</b>
       </div>
 
       <div class="keys" id="keys">
         <b>鍵盤</b>
-        <span><kbd>A</kbd><kbd>D</kbd> 轉舵（按住）</span>
-        <span><kbd>C</kbd> 回正舵</span>
-        <span><kbd>W</kbd><kbd>S</kbd> 單桿一格</span>
-        <span><kbd>Space</kbd> 空檔</span>
-        <span><kbd>H</kbd> 喇叭</span>
-        <span><kbd>O</kbd> 地圖方位</span>
-        <span><kbd>F</kbd> 跟隨本船</span>
-        <span><kbd>+</kbd><kbd>−</kbd> 縮放</span>
-        <span><kbd>P</kbd> 暫停</span>
+        <span><kbd>A</kbd><kbd>D</kbd> 轉舵（按住）・<kbd>C</kbd> 回正</span>
+        <span><kbd>W</kbd><kbd>S</kbd> 單桿一格・<kbd>Space</kbd> 空檔</span>
+        <span><kbd>H</kbd> 喇叭・<kbd>V</kbd> 換視角</span>
+        <span><kbd>O</kbd> 地圖方位・<kbd>F</kbd> 跟隨</span>
+        <span><kbd>+</kbd><kbd>−</kbd> 地圖縮放・<kbd>P</kbd> 暫停</span>
         <span><kbd>Backspace</kbd> 回起點</span>
+        <span class="muted">拖曳 3D 畫面可環視，雙擊回正</span>
       </div>
-    </section>
+    </div>
 
     <aside class="panel" id="panel" aria-label="設定">
-      <h2>船與環境</h2>
+      <div class="panelhead"><h2>設定</h2><button type="button" class="btn small" id="btnPanelClose">關閉</button></div>
       <label class="field"><span>船型</span>
         <select id="selBoat"><option value="strategy">戰略（9.5 m・250 hp）</option><option value="s168">168（7.5 m・115 hp）</option></select></label>
       <label class="field"><span>潮汐（一律頂流）</span>
@@ -70,37 +106,52 @@
       <label class="field"><span>從哪一科開始</span><select id="selStart"></select></label>
       <button type="button" class="btn primary" id="btnReset">回到起點</button>
 
-      <h3>水流</h3>
+      <h3>水流與風</h3>
       <label class="range"><span>流速 <b id="vCur">0.8</b> kn</span><input type="range" id="inCur" min="0" max="2" step="0.1" value="0.8"></label>
-      <h3>風</h3>
       <label class="range"><span>風向（來向）<b id="vWd">45°</b></span><input type="range" id="inWd" min="0" max="355" step="5" value="45"></label>
       <label class="range"><span>風速 <b id="vWs">8</b> kn</span><input type="range" id="inWs" min="0" max="25" step="1" value="8"></label>
       <label class="range"><span>陣風 <b id="vWg">20</b>%</span><input type="range" id="inWg" min="0" max="50" step="5" value="20"></label>
       <div class="presets" role="group" aria-label="快速預設">
-        <button type="button" class="btn" data-preset="calm">無風無流</button>
-        <button type="button" class="btn" data-preset="normal">一般</button>
-        <button type="button" class="btn" data-preset="ne">東北季風強風</button>
+        <button type="button" class="btn small" data-preset="calm">無風無流</button>
+        <button type="button" class="btn small" data-preset="normal">一般</button>
+        <button type="button" class="btn small" data-preset="ne">東北季風強風</button>
       </div>
 
-      <h3>地圖</h3>
-      <label class="field"><span>方位</span>
+      <h3>陀螺儀方向盤</h3>
+      <p class="note" id="gyroNote">手機橫拿，像方向盤一樣左右轉。需要 HTTPS。</p>
+      <label class="field"><span>模式</span>
+        <select id="selGyroMode"><option value="rate">速率（傾越多轉越快，可轉滿 3 圈）</option><option value="ratio">比例（±90° 對應左右 3 圈）</option></select></label>
+      <label class="range"><span>靈敏度 <b id="vGyroSens">1.0</b>×</span><input type="range" id="inGyroSens" min="0.5" max="2" step="0.1" value="1"></label>
+      <label class="check"><input type="checkbox" id="chkGyroInvert"> 左右反向</label>
+      <button type="button" class="btn small" id="btnGyroCal">以目前姿勢為水平（校正）</button>
+
+      <h3>聲音</h3>
+      <label class="range"><span>音量 <b id="vVol">70</b>%</span><input type="range" id="inVol" min="0" max="100" step="5" value="70"></label>
+      <label class="check"><input type="checkbox" id="chkSndEngine" checked> 引擎聲</label>
+      <label class="check"><input type="checkbox" id="chkSndAmb" checked> 風聲、水聲</label>
+      <label class="check"><input type="checkbox" id="chkSndSfx" checked> 喇叭、換檔、碰撞音效</label>
+
+      <h3>畫面</h3>
+      <label class="check"><input type="checkbox" id="chkAim"> 對準輔助（船頭正前方虛線）</label>
+      <label class="field"><span>空拍圖方位</span>
         <select id="selOrient"><option value="north">北朝上（同 Google 地圖）</option><option value="heading">船頭朝上</option><option value="diagram">動線示意圖（碼頭在下）</option></select></label>
-      <label class="check"><input type="checkbox" id="chkRoute" checked> 顯示理想路線</label>
-      <label class="check"><input type="checkbox" id="chkFollow" checked> 跟隨本船</label>
+      <label class="check"><input type="checkbox" id="chkRoute" checked> 空拍圖顯示理想路線</label>
+      <label class="check"><input type="checkbox" id="chkFollow" checked> 空拍圖跟隨本船</label>
       <label class="check"><input type="checkbox" id="chkVibe" checked> 手機震動（iPhone 瀏覽器不支援）</label>
 
-      <p class="note">船性參數為推估值，非官方。完整場地與路線規劃見 <a href="docs/design/course-and-ui.html" target="_blank" rel="noopener">設計稿</a>。</p>
+      <p class="note">船性參數為推估值，非官方。場地與路線規劃見 <a href="docs/design/course-and-ui.html" target="_blank" rel="noopener">設計稿</a>。</p>
       <details class="sources">
         <summary>資料來源</summary>
         <ul>
           <li><a href="https://maps.app.goo.gl/giGL2tTwa5TpqT8G8" target="_blank" rel="noopener">Google 地圖・美堤碼頭</a>（25.075395, 121.556556）</li>
           <li><a href="https://sup.miario.com/spots/dajia/" target="_blank" rel="noopener">划水預報・大佳河濱公園</a>（潮汐、風況）</li>
           <li><a href="https://www.youtube.com/live/fP4ecxfsJos" target="_blank" rel="noopener">YouTube・大佳河濱公園即時影像</a></li>
+          <li><a href="https://threejs.org/" target="_blank" rel="noopener">Three.js</a>（3D 繪圖，由 jsDelivr 載入）</li>
           <li>考場動線、口訣：動力小船駕訓班學習者提供</li>
         </ul>
       </details>
     </aside>
-  </main>
+  </div>
   <script type="module" src="src/main.js"></script>
 </body>
 </html>

@@ -26,6 +26,7 @@ export function attachKeyboard(getWorld, actions) {
       case 'h': if (!e.repeat) actions.horn(); break;
       case 'p': actions.togglePause(); break;
       case 'o': actions.cycleOrient(); break;
+      case 'v': actions.cycleView?.(); break;
       case 'f': actions.toggleFollow(); break;
       case '+': case '=': actions.zoom(1.25); break;
       case '-': case '_': actions.zoom(0.8); break;
