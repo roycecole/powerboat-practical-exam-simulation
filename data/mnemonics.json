@@ -1,0 +1,72 @@
+{
+  "note": "十個科目的口訣步驟。src：口訣／草稿。say：這一步要喊出的話（按「喊話」或自動示範時朗讀）。sayAfter：條件達成後才喊。{R}{U}{shore}{off}{sideIn}{b1}{b2}{v}{left} 依潮汐與船型代入。條件判斷在 src/exam/items.js。",
+  "examiner": { "done": "科目完成", "dock": "科目靠岸" },
+  "items": [
+    { "id": 0, "name": "開始", "src": "草稿", "steps": [
+      { "id": "vest", "text": "穿好救生衣、開船前檢查" },
+      { "id": "engine", "text": "空檔發動" },
+      { "id": "report", "text": "報告開始", "say": "報告，準備開始" }
+    ]},
+    { "id": 1, "name": "離岸", "src": "口訣", "steps": [
+      { "id": "shoreWheel", "text": "向岸舵（{shore}）、進檔不加油（水流大可以加一點油）" },
+      { "id": "stern45", "text": "尾開 45 度" },
+      { "id": "horn", "text": "空檔、回正舵，說「叭叭叭」", "say": "叭叭叭" },
+      { "id": "rev1800", "text": "倒車加油 1800 rpm" },
+      { "id": "shoreWheel2", "text": "倒退約 10 公尺 → 向岸舵（{shore}）" },
+      { "id": "parallel", "text": "快跟碼頭平行 → 回正舵" },
+      { "id": "tower", "text": "對準最高大樓" }
+    ]},
+    { "id": 2, "name": "直線倒車", "src": "口訣", "note": "倒車時，方向盤往哪打，船尾就往哪轉", "steps": [
+      { "id": "align", "text": "對齊最高大樓（回頭看船尾）" },
+      { "id": "fix", "text": "偏了就修：打舵方向＝船尾轉向" },
+      { "id": "back", "text": "倒退到後退點（浮球列高度），空檔" }
+    ]},
+    { "id": 3, "name": "S 型", "src": "草稿", "steps": [
+      { "id": "shift", "text": "直線後退後，船往{sideIn}（碼頭側）靠" },
+      { "id": "b1", "text": "第 1 顆：球在{b1}舷{left}，提早轉舵" },
+      { "id": "b2", "text": "第 2 顆：球在{b2}舷（船走外側），過球就回舵" },
+      { "id": "b3", "text": "第 3 顆：球在{b1}舷，頂流往前出" }
+    ]},
+    { "id": 4, "name": "90 度轉向（一）", "src": "口訣", "steps": [
+      { "id": "callTurn", "text": "喊「{R} 90 度」", "say": "{R} 90 度" },
+      { "id": "fullLock", "text": "喊「{R}滿舵」，轉滿 3 圈", "say": "{R}滿舵" },
+      { "id": "ease", "text": "接近新航向，提前回舵" },
+      { "id": "done", "text": "喊「90 度到」", "say": "90 度到", "sayAfter": true }
+    ]},
+    { "id": 5, "name": "90 度轉向（二）", "src": "口訣", "steps": [
+      { "id": "straight", "text": "直行一小段" },
+      { "id": "callTurn", "text": "喊「{R} 90 度」", "say": "{R} 90 度" },
+      { "id": "fullLock", "text": "喊「{R}滿舵」，轉滿 3 圈", "say": "{R}滿舵" },
+      { "id": "ease", "text": "接近新航向，提前回舵" },
+      { "id": "done", "text": "喊「90 度到」", "say": "90 度到", "sayAfter": true }
+    ]},
+    { "id": 6, "name": "直線加速", "src": "口訣", "steps": [
+      { "id": "call", "text": "喊「直線加速」", "say": "直線加速" },
+      { "id": "aim", "text": "船頭對準最高大樓" },
+      { "id": "speed", "text": "加速並維持約 {v} 節" },
+      { "id": "pass", "text": "經過搜救球：考官說「科目完成」" }
+    ]},
+    { "id": 7, "name": "人員收救", "src": "口訣", "steps": [
+      { "id": "slow", "text": "自己記得減速，回 18 節" },
+      { "id": "uturn", "text": "18 節{U}迴轉" },
+      { "id": "call", "text": "喊「人員收救」", "say": "人員收救" },
+      { "id": "approach", "text": "頂流慢速接近，球放右舷" },
+      { "id": "stop", "text": "球到右舷中段：倒車煞停、空檔" },
+      { "id": "pole", "text": "右舷船尾人員用 1.5 m 竿子碰球" }
+    ]},
+    { "id": 8, "name": "靠岸", "src": "口訣", "steps": [
+      { "id": "backoff", "text": "科目完成後，倒退到搜救球後方待命" },
+      { "id": "wait", "text": "自己控船、頂流保持位置；考官說「科目靠岸」才開始" },
+      { "id": "approach45", "text": "45 度進岸，對準目標桿子" },
+      { "id": "d10", "text": "船頭距碼頭 10 公尺：D 檔（減速）" },
+      { "id": "off", "text": "3–5 公尺：離岸舵（{off}）" },
+      { "id": "brake", "text": "船頭轉動時：空檔 → 向岸舵（{shore}）→ R 檔煞停 → 空檔" },
+      { "id": "center", "text": "停好後回正舵" }
+    ]},
+    { "id": 9, "name": "結束", "src": "草稿", "steps": [
+      { "id": "neutral", "text": "空檔" },
+      { "id": "moor", "text": "繫纜", "say": "繫纜" },
+      { "id": "end", "text": "熄火、報告結束", "say": "熄火，報告結束" }
+    ]}
+  ]
+}

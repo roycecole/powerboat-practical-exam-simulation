@@ -1,0 +1,211 @@
+// 考試流程：依序進行十個科目、推進口訣步驟、記錄喊話與鳴笛、考官口令、扣分與成績。
+// 模式：'exam' 全程、'single' 單科練習、'demo' 自動示範（與 exam 相同流程，由自動駕駛操作）、'free' 自由航行（不評分）。
+
+import { ITEMS, poleReach } from './items.js';
+import { metrics, distP } from './geo.js';
+import { ITEM_NAMES } from '../course/route.js';
+
+export const PASS_SCORE = 70;
+
+function fill(text, vars) {
+  return text ? text.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? '')) : text;
+}
+
+/** 依潮汐、船型代入口訣文字 */
+export function textVars(route, boat) {
+  const m = route.m;
+  return {
+    R: route.turnR, U: route.awayDir, shore: route.shoreDir, off: route.offDir,
+    sideIn: m === 1 ? '左' : '右', b1: m === 1 ? '右' : '左', b2: m === 1 ? '左' : '右',
+    left: m === 1 ? '' : '（左進）', v: String(boat.vAccelKn),
+  };
+}
+
+/**
+ * @param {{mnemonics:object, mode?:string, startItem?:number, rand?:()=>number, waitRange?:[number,number]}} opts
+ */
+export function createExam({ mnemonics, mode = 'exam', startItem = 0, rand = Math.random, waitRange = [10, 30] }) {
+  const ex = {
+    mode, mnemonics, rand, waitRange,
+    t: 0, cur: null, serial: 0, results: [], penalties: [], callouts: [], horns: [],
+    pendingHorns: [], phase: 'run', nextAt: null, prevGear: 'N', prevPos: null, ended: false, harshCount: 0,
+  };
+  ex.waitSeconds = () => ex.waitRange[0] + ex.rand() * (ex.waitRange[1] - ex.waitRange[0]);
+  ex.startItem = startItem;
+  return ex;
+}
+
+function beginItem(ex, w, id) {
+  const def = ITEMS[id], mn = ex.mnemonics.items[id];
+  ex.serial++;
+  ex.cur = { id, serial: ex.serial, name: ITEM_NAMES[id], age: 0, dist: 0, stepIdx: 0, v: {}, steps: mn.steps.map((s) => ({ ...s, state: 'pending', saidAt: null })), penalties: [], keys: new Set() };
+  ex.phase = 'run';
+  const c = makeCtx(ex, w, 0);
+  def.start?.(c);
+  w.events.push({ type: 'itemStart', item: id, name: ITEM_NAMES[id] });
+}
+
+export function startExam(ex, w) {
+  ex.t = 0; ex.results = []; ex.penalties = []; ex.callouts = []; ex.horns = []; ex.pendingHorns = [];
+  ex.ended = false; ex.harshCount = 0; ex.prevGear = w.engine.gear; ex.prevPos = [w.vessel.x, w.vessel.y];
+  if (ex.mode === 'free') { ex.cur = null; ex.phase = 'free'; return; }
+  beginItem(ex, w, ex.startItem || 0);
+}
+
+function makeCtx(ex, w, dt) {
+  const route = w.route, s = w.vessel, it = ex.cur;
+  const M = metrics(w);
+  const stepDist = ex.prevPos ? distP(ex.prevPos, [s.x, s.y]) : 0;
+  const c = {
+    w, ex, it, dt, M, stepDist, t: ex.t, route, o: route.obj, m: route.m, boat: w.boat, s,
+    e: w.engine, gear: w.engine.gear, prevGear: ex.prevGear, rpm: w.engine.rpm, wheel: w.controls.wheel,
+    shore: -route.m, off: route.m, turnSign: route.m,
+    hornsSince: (t0) => ex.horns.filter((h) => h >= (t0 ?? -1)).length,
+    pen: (points, reason, key, serious = false) => {
+      if (!it || ex.mode === 'free') return;
+      if (key && it.keys.has(key)) return;
+      if (key) it.keys.add(key);
+      const p = { item: it.id, points, reason, serious, t: ex.t };
+      it.penalties.push(p); ex.penalties.push(p);
+      w.events.push({ type: 'penalty', ...p });
+    },
+    examiner: (kind) => {
+      const text = kind === 'dock' ? ex.mnemonics.examiner.dock : ex.mnemonics.examiner.done;
+      w.events.push({ type: 'examiner', kind, text });
+    },
+  };
+  return c;
+}
+
+/** 目前這一步要喊的話（沒有就是 null） */
+export function expectedSay(ex, w) {
+  const it = ex.cur;
+  if (!it || ex.phase !== 'run') return null;
+  const st = it.steps[it.stepIdx];
+  if (!st || !st.say) return null;
+  // 條件達成後才算的喊話（例：90 度到）：太早喊的不算，可以再喊
+  const again = st.sayAfter && (st.condAt == null || st.saidAt == null || st.saidAt < st.condAt);
+  if (st.saidAt != null && !again) return null;
+  return fill(st.say, textVars(w.route, w.boat));
+}
+
+/** 喊話：自動示範或使用者按「喊話」。叭叭叭＝鳴笛三短聲 */
+export function callout(ex, w) {
+  const text = expectedSay(ex, w);
+  if (!text) { w.events.push({ type: 'callout', text: '（現在不用喊）', extra: true }); return false; }
+  const st = ex.cur.steps[ex.cur.stepIdx];
+  st.saidAt = ex.t;
+  ex.callouts.push({ item: ex.cur.id, step: st.id, text, t: ex.t });
+  if (st.say === '叭叭叭') { for (let i = 0; i < 3; i++) ex.pendingHorns.push(ex.t + i * 0.45); }
+  else w.events.push({ type: 'callout', text });
+  return true;
+}
+
+/** 人員收救：右舷船尾人員伸竿碰球 */
+export function poleAttempt(ex, w) {
+  if (!ex.cur || ex.cur.id !== 7) return { ok: false, reason: '只有人員收救時才用竿子' };
+  const c = makeCtx(ex, w, 0), v = ex.cur.v;
+  const r = poleReach(c);
+  let reason = null;
+  if (c.gear !== 'N') reason = '要先空檔';
+  else if (c.M.sog > 0.3) reason = '船還在動，先停住';
+  else if (!r.fwdOk) reason = r.fwd > -c.boat.L / 2 + c.boat.L / 3 ? '球還在前面，船再往前一點' : '球已經在船尾後面';
+  else if (r.side > 2.0 + c.o.mobR) reason = `搆不到（離船殼 ${r.side.toFixed(1)} m）`;
+  else if (r.side < -0.3) reason = '球在左舷，竿子人員在右舷';
+  v.attempts = (v.attempts || 0) + 1;
+  w.events.push({ type: 'pole', ok: !reason, reason });
+  if (reason) { if (v.attempts > 3) c.pen(2, '竿子超過三次沒碰到', 'pole' + v.attempts); return { ok: false, reason }; }
+  v.poleOk = true;
+  return { ok: true };
+}
+
+/** 外部事件（碰撞、鳴笛、換檔過快） */
+export function examEvent(ex, w, ev) {
+  if (ev.type === 'horn') ex.horns.push(ex.t);
+  if (!ex.cur || ex.mode === 'free' || ex.phase !== 'run') return;
+  const c = makeCtx(ex, w, 0);
+  if (ev.type === 'collision' && ev.speed >= 0.3) {
+    const what = ev.target === 'dock' ? '碼頭' : ev.target === 'mob' ? '搜救球' : ev.target === 'boat' ? '停泊的船' : '浮球';
+    c.pen(5, `碰撞${what} ${ev.speed.toFixed(1)} m/s`, `hit${ev.target}${Math.floor(ex.t / 3)}`);
+  }
+  if (ev.type === 'harshShift' && ex.harshCount < 3) { ex.harshCount++; c.pen(2, '換檔過快', `harsh${ex.harshCount}`); }
+}
+
+/** 每個模擬步驟呼叫 */
+export function updateExam(ex, w, dt) {
+  ex.t += dt;
+  while (ex.pendingHorns.length && ex.pendingHorns[0] <= ex.t) { ex.pendingHorns.shift(); w.events.push({ type: 'horn' }); }
+  if (!ex.cur || ex.ended || ex.phase === 'free') { ex.prevGear = w.engine.gear; ex.prevPos = [w.vessel.x, w.vessel.y]; return; }
+  const it = ex.cur, def = ITEMS[it.id];
+  const c = makeCtx(ex, w, dt);
+  if (ex.phase === 'run') {
+    it.age += dt;
+    it.dist += c.stepDist;
+    def.update?.(c, dt);
+    // 推進口訣步驟
+    for (let guard = 0; guard < 3 && it.stepIdx < it.steps.length; guard++) {
+      const st = it.steps[it.stepIdx];
+      const cond = def.steps[st.id];
+      const ok = cond ? cond(c) : true;
+      const saidOk = !st.say || (st.saidAt != null && (!st.sayAfter || st.condAt != null && st.saidAt >= st.condAt - 0.05));
+      if (ok && st.condAt == null) st.condAt = ex.t;
+      if (!ok && st.sayAfter) st.condAt = null;
+      if (ok && saidOk) {
+        st.state = 'done';
+        it.stepIdx++;
+        w.events.push({ type: 'step', item: it.id, step: it.stepIdx });
+      } else break;
+    }
+    if (def.done(c)) finishItem(ex, w, c);
+  } else if (ex.phase === 'between' && ex.t >= ex.nextAt) {
+    beginItem(ex, w, it.id + 1);
+  }
+  ex.prevGear = w.engine.gear;
+  ex.prevPos = [w.vessel.x, w.vessel.y];
+}
+
+function finishItem(ex, w, c) {
+  const it = ex.cur, def = ITEMS[it.id];
+  def.finish?.(c);
+  // 該喊沒喊
+  for (const st of it.steps) {
+    if (st.state === 'done') continue;
+    st.state = 'missed';
+    if (st.say && st.saidAt == null) c.pen(2, `沒有喊「${fill(st.say, textVars(w.route, w.boat))}」`, 'say' + st.id);
+  }
+  const lost = it.penalties.reduce((a, p) => a + p.points, 0);
+  const res = { id: it.id, name: it.name, time: it.age, penalties: it.penalties.slice(), lost };
+  ex.results.push(res);
+  c.examiner('done');
+  w.events.push({ type: 'itemDone', item: it.id, result: res });
+  if (it.id === 9 || ex.mode === 'single') {
+    ex.phase = 'done';
+    if (it.id === 9 || ex.mode === 'single') endExam(ex, w);
+  } else {
+    ex.phase = 'between';
+    ex.nextAt = ex.t + (it.id === 6 ? 0 : 1.2); // 直線加速完成後要立刻自己減速
+    if (it.id === 6) beginItem(ex, w, 7);
+  }
+}
+
+export function endExam(ex, w) {
+  if (ex.ended) return;
+  ex.ended = true;
+  const lost = ex.penalties.reduce((a, p) => a + p.points, 0);
+  const score = Math.max(0, 100 - lost);
+  const serious = ex.penalties.some((p) => p.serious);
+  w.events.push({ type: 'examEnd', score, passed: score >= PASS_SCORE && !serious, results: ex.results.slice(), mode: ex.mode });
+}
+
+/** 給畫面用的目前狀態 */
+export function examView(ex, w) {
+  if (!ex.cur) return null;
+  const it = ex.cur, vars = textVars(w.route, w.boat), mn = ex.mnemonics.items[it.id];
+  return {
+    id: it.id, name: it.name, src: mn.src, note: mn.note, age: it.age, phase: ex.phase,
+    steps: it.steps.map((s, i) => ({ text: fill(s.text, vars), state: s.state === 'done' ? 'done' : s.state === 'missed' ? 'missed' : i === it.stepIdx ? 'current' : 'pending' })),
+    say: expectedSay(ex, w),
+    lost: ex.penalties.reduce((a, p) => a + p.points, 0),
+    waiting: it.id === 8 && it.v.phase === 'wait',
+  };
+}

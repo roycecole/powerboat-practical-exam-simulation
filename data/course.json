@@ -15,7 +15,7 @@
   "bankNearY": -4.5,
   "bankFarY": 146,
   "berthX": 40,
-  "berthClear": 0.3,
+  "berthClear": 0.1,
   "poleX": 35,
   "buoysS": [
     {
@@ -39,8 +39,52 @@
   "accelY": 55,
   "mobX": 195,
   "mobOffset": 30,
-  "uturnX": 245,
-  "uturnR": 30,
+  "uturnX": 300,
+  "uturnR": 38,
   "defaultTide": "flood",
-  "backX": 110
+  "backX": 110,
+  "landmarks": {
+    "note": "依現場照片：下游（+x）有大直橋與圓山大飯店、北岸近橋處的細長高樓；上游（−x）為麥帥橋方向。最高大樓放在航道延長線上（河道轉彎後的岸上），右靠・漲潮時直線倒車、直線加速朝上游，用上游那棟。",
+    "towerDown": {
+      "x": 2450,
+      "y": -20,
+      "h": 185,
+      "w": 28
+    },
+    "towerUp": {
+      "x": -2450,
+      "y": 35,
+      "h": 165,
+      "w": 30
+    },
+    "bridgeX": 900,
+    "hotel": {
+      "x": 2350,
+      "y": -560
+    },
+    "riverEndX": 2050
+  },
+  "mooredBoats": [
+    {
+      "x": -80,
+      "len": 8.5,
+      "beam": 2.7
+    },
+    {
+      "x": -63,
+      "len": 7.0,
+      "beam": 2.4
+    }
+  ],
+  "yellowFrames": [
+    {
+      "x": -48,
+      "kind": "cube"
+    },
+    {
+      "x": -36,
+      "kind": "house"
+    }
+  ],
+  "gangwayX": -42
 }

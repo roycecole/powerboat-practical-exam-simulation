@@ -7,6 +7,7 @@ export const LEVER = { N: 0.1, IDLE: 0.25 }; // |p|<0.1 空檔；0.1–0.25 怠�
 export const WHEEL_RATE = 1.0;   // 鍵盤轉舵速度（圈/秒），接近雙手交替轉舵
 export const CENTER_RATE = 1.5;  // 回正速度（圈/秒）
 export const RPM_STEP = 100;
+export const AP_WHEEL_RATE = 1.6; // 自動駕駛轉舵速度（圈/秒），接近熟練駕駛
 
 export function createControls() {
   return {
@@ -15,6 +16,7 @@ export function createControls() {
     centering: false,
     lever: 0,         // −1..1
     horn: false,
+    wheelTarget: null, // 自動駕駛指定的方向盤目標（圈），以 AP_WHEEL_RATE 轉過去
   };
 }
 
@@ -65,6 +67,9 @@ export function updateControls(c, dt, boat, events) {
   if (c.wheelInput !== 0) {
     c.centering = false;
     c.wheel = clamp(c.wheel + c.wheelInput * WHEEL_RATE * dt, -max, max);
+  } else if (c.wheelTarget != null) {
+    const d = clamp(c.wheelTarget, -max, max) - c.wheel, stepW = AP_WHEEL_RATE * dt;
+    c.wheel = Math.abs(d) <= stepW ? clamp(c.wheelTarget, -max, max) : c.wheel + Math.sign(d) * stepW;
   } else if (c.centering) {
     const step = CENTER_RATE * dt;
     if (Math.abs(c.wheel) <= step) { c.wheel = 0; c.centering = false; } else c.wheel -= Math.sign(c.wheel) * step;

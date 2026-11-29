@@ -19,6 +19,8 @@ export const TUNING = {
   yawA: 0.012, yawB: 0.015, yawU0: 0.3, yawRRK: 0.5,
   addedMassU: 1.08, addedMassV: 1.6, addedIz: 1.4,
   windCx: 0.6, windCy: 0.9,
+  munkK: 0.45,
+  clrX: -0.015,       // 船體側向阻力中心在重心後方（×L）：直進較穩，抵銷部分 Munk 力矩        // Munk 力矩比例（船身斜著前進時有轉向橫向的傾向；頂流離岸時幫忙尾開）
 };
 
 /** 由 boats.json 的參數推出水動力係數 */
@@ -27,13 +29,13 @@ export function prepareBoat(boat, T = TUNING) {
   const power = boat.hp * 745.7 * T.propEff;
   const b = power / vMax / (vMax * vMax);
   const a = T.linDragK * b;
-  const airX = 0.5 * RHO_AIR * T.windCx * boat.windFrontArea;
+  const airX = 0.5 * RHO_AIR * T.windCx * boat.windFrontArea; // 迎面空氣阻力係數
   const tMax = (b + airX) * vMax * vMax + a * vMax;
   const m = boat.mass, L = boat.L;
   return {
     ...boat,
     hydro: {
-      a, b, tMax,
+      a, b, tMax, airX,
       mx: m * T.addedMassU,
       my: m * T.addedMassV,
       iz: m * (0.25 * L) ** 2 * T.addedIz,
@@ -43,6 +45,7 @@ export function prepareBoat(boat, T = TUNING) {
       yvQuad: 0.5 * RHO * L * boat.draft * T.swayQuadK,
       nA: T.yawA * m * L, nB: T.yawB * m * L, nU0: T.yawU0,
       nRR: 0.5 * RHO * boat.draft * T.yawRRK * L ** 4 / 32,
+      munk: T.munkK * m * (T.addedMassV - T.addedMassU),
       deltaMax: boat.deltaMaxDeg * D2R,
     },
   };
@@ -84,8 +87,10 @@ export function forces(boat, s, engine, rudderRad, windWorld, currentWorld) {
 
   // 船體阻力
   X -= u >= 0 ? (h.a * u + h.b * u * u) : (h.a * 2 * u - h.b * T.revDragK * u * u);
-  Y -= h.yvLin * (Math.abs(u) + 0.5) * v + h.yvQuad * v * Math.abs(v);
+  const yH = -(h.yvLin * (Math.abs(u) + 0.5) * v + h.yvQuad * v * Math.abs(v));
+  Y += yH; N += T.clrX * boat.L * yH;
   N -= (h.nA * (Math.abs(u) + h.nU0) + h.nB * u * u) * r + h.nRR * r * Math.abs(r);
+  N -= h.munk * u * v;
 
   // 風：相對於船的視風（對地）
   const f = fv(s.h), st = sv(s.h);
@@ -124,8 +129,13 @@ export function groundVelocity(s, currentWorld) {
 
 /** 船體外形點（本體座標：前、右舷），供碰撞與繪圖 */
 export function hullPoints(boat) {
-  const L2 = boat.L / 2, B2 = boat.B / 2, sh = L2 - boat.B * 0.9;
-  return [[L2, 0], [sh, B2], [0, B2], [-L2, B2], [-L2, -B2], [0, -B2], [sh, -B2]];
+  // 船頭用圓弧外形（半寬 ∝ √t），貼著碼頭轉時接觸點會順著船頭滑動，不會整面卡住
+  if (boat._hull) return boat._hull;
+  const L2 = boat.L / 2, B2 = boat.B / 2, Lt = boat.B * 1.0, ts = [0.1, 0.3, 0.55, 0.8, 1];
+  const stb = ts.map((t) => [L2 - Lt * t, B2 * Math.sqrt(t)]);
+  const pts = [[L2, 0], ...stb, [0, B2], [-L2, B2], [-L2, -B2], [0, -B2], ...stb.slice().reverse().map(([x, y]) => [x, -y])];
+  Object.defineProperty(boat, '_hull', { value: pts, enumerable: false });
+  return pts;
 }
 
 export const rudderFromWheel = (boat, wheelTurns) => clamp(wheelTurns / boat.wheelTurns, -1, 1) * boat.hydro.deltaMax;

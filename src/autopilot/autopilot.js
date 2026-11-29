@@ -1,0 +1,356 @@
+// 自動駕駛：照口訣一步一步開完十個科目（規格書第 10 章）。
+// 只透過操控量（方向盤目標、單桿）開船，和使用者用同一套物理；換檔時會在空檔停頓，避免「換檔過快」。
+
+import { leverCommand, leverFor } from '../input/controls.js';
+import { angleDiff, clamp, fv, sv, norm, R2D } from '../util/math.js';
+import { metrics, toLocal, bearing, distP } from '../exam/geo.js';
+import { expectedSay, callout, poleAttempt } from '../exam/exam.js';
+import { poleReach } from '../exam/items.js';
+import { rpmForSpeed } from '../physics/speed.js';
+
+export function createAutopilot() {
+  return { active: false, serial: -1, ph: '', t: 0, tPh: 0, v: {}, idx: 0, want: { gear: 'N', rpm: 0 }, sayKey: '', saySince: 0 };
+}
+
+// ---------- 路線工具 ----------
+const segPts = (route, id, from = 0, to = 99) => {
+  const out = [];
+  route.items[id].segs.slice(from, to).forEach((s) => s.poses.forEach((p) => { if (s.mode !== 'hold') out.push([p.x, p.y]); }));
+  return out;
+};
+function nearest(pts, p, from, win = 90) {
+  let best = from, bd = Infinity;
+  const end = Math.min(pts.length, from + win);
+  for (let i = Math.max(0, from - 5); i < end; i++) { const d = distP(pts[i], p); if (d < bd) { bd = d; best = i; } }
+  return best;
+}
+function ahead(pts, i, dist) {
+  let d = 0;
+  for (let k = i; k < pts.length - 1; k++) {
+    const l = distP(pts[k], pts[k + 1]);
+    if (d + l >= dist) { const t = (dist - d) / l; return [pts[k][0] + (pts[k + 1][0] - pts[k][0]) * t, pts[k][1] + (pts[k + 1][1] - pts[k][1]) * t]; }
+    d += l;
+  }
+  // 超過終點：沿最後一段延伸
+  const a = pts[pts.length - 2] || pts[0], b = pts[pts.length - 1], l = distP(a, b) || 1;
+  const extra = dist - d;
+  return [b[0] + (b[0] - a[0]) / l * extra, b[1] + (b[1] - a[1]) / l * extra];
+}
+function remaining(pts, i) { let d = 0; for (let k = i; k < pts.length - 1; k++) d += distP(pts[k], pts[k + 1]); return d; }
+
+// ---------- 操控工具 ----------
+const steer = (w, turns) => { w.controls.wheelTarget = clamp(turns, -w.boat.wheelTurns, w.boat.wheelTurns); };
+const fwdWheel = (w, targetH) => clamp(angleDiff(w.vessel.h, targetH) / 9 - 0.14 * w.vessel.r * R2D, -3, 3);
+const revWheel = (w, targetMotionH) => clamp(-angleDiff(norm(w.vessel.h + 180), targetMotionH) / 11 + 0.12 * w.vessel.r * R2D, -3, 3);
+
+function follow(ap, w, pts, { reverse = false, look = 8 } = {}) {
+  const s = w.vessel, f = fv(s.h), L = w.boat.L;
+  const ref = reverse ? [s.x - f[0] * L / 2, s.y - f[1] * L / 2] : [s.x, s.y];
+  ap.idx = nearest(pts, ref, ap.idx);
+  const tgt = ahead(pts, ap.idx, look);
+  steer(w, reverse ? revWheel(w, bearing(ref, tgt)) : fwdWheel(w, bearing(ref, tgt)));
+  return remaining(pts, ap.idx);
+}
+
+/** 單桿：自動處理「先回空檔、停頓、低轉速再進檔」 */
+function applyGear(ap, w, dt) {
+  const c = w.controls, e = w.engine, b = w.boat, want = ap.want;
+  const cur = leverCommand(c.lever, b).gear;
+  if (want.gear === 'N') { c.lever = 0; return; }
+  if (cur === want.gear) { c.lever = leverFor(want.gear, e.gear === want.gear ? Math.max(b.idleRpm, want.rpm || b.idleRpm) : b.idleRpm, b); return; }
+  if (cur !== 'N') { c.lever = 0; return; }
+  const needDwell = e.lastGear && e.lastGear !== want.gear;
+  if ((!needDwell || e.time - e.neutralSince >= 0.7) && e.rpm < b.idleRpm + 220) c.lever = leverFor(want.gear, b.idleRpm, b);
+}
+const go = (ap, gear, rpm = 0) => { ap.want = { gear, rpm }; };
+const phase = (ap, ph) => { ap.ph = ph; ap.tPh = ap.t; };
+const stepIdxOf = (ex, id) => ex.cur.steps.findIndex((s) => s.id === id);
+
+// ---------- 主程式 ----------
+export function updateAutopilot(ap, w, ex, dt) {
+  if (!ap.active || !ex.cur || ex.ended) { if (!ap.active) w.controls.wheelTarget = null; return; }
+  const it = ex.cur;
+  if (it.serial !== ap.serial) { ap.serial = it.serial; ap.v = {}; ap.idx = 0; phase(ap, 'start'); }
+  ap.t += dt;
+  autoSay(ap, w, ex);
+  const M = metrics(w);
+  const fn = HANDLERS[it.id];
+  if (fn && ex.phase === 'run') fn(ap, w, ex, M, dt);
+  // 人員收救：球靠近舷外機（3 m 內）一律空檔
+  if (it.id === 7 && ex.phase === 'run' && distP(M.stern, w.route.obj.M) < 2.5) go(ap, 'N');
+  applyGear(ap, w, dt);
+}
+
+/** 一般喊話：這一步需要喊、且不是由科目流程自己控制的，停 0.5 秒後喊出 */
+function autoSay(ap, w, ex) {
+  const it = ex.cur, st = it.steps[it.stepIdx];
+  const text = expectedSay(ex, w);
+  if (!text || !st) return;
+  if (it.id === 1 && st.id === 'horn') return; // 叭叭叭由離岸流程控制
+  const key = `${it.serial}:${it.stepIdx}`;
+  if (ap.sayKey !== key) { ap.sayKey = key; ap.saySince = ap.t; }
+  if (st.sayAfter && st.condAt == null) return;
+  if (ap.t - ap.saySince >= (st.sayAfter ? 0.3 : 0.5)) callout(ex, w);
+}
+
+const HANDLERS = {
+  // 0 開始：空檔待命，喊「報告，準備開始」
+  0(ap, w) { go(ap, 'N'); steer(w, 0); },
+
+  // 1 離岸
+  1(ap, w, ex, M) {
+    const shore = -w.route.m, v = ap.v;
+    if (ap.ph === 'start') phase(ap, 'pivot');
+    if (ap.ph === 'pivot') {
+      // 向岸舵、進檔不加油（水流大時加一點油）
+      // 尾開太慢（水流、風壓住）就慢慢加一點油
+      const k = Math.max(0, Math.floor((ap.t - ap.tPh - 6) / 2));
+      go(ap, 'D', k > 0 ? Math.min(1400, w.boat.idleRpm + 100 * k) : 0);
+      // 先半舵讓船頭輕輕靠上碰墊，再打滿
+      steer(w, shore * (ap.t - ap.tPh < 4 ? 1.2 : 3));
+      if (M.dockAngle >= 46) phase(ap, 'neutral');
+    } else if (ap.ph === 'neutral') {
+      go(ap, 'N'); steer(w, 0);
+      if (Math.abs(w.controls.wheel) < 0.1 && w.engine.gear === 'N' && ap.t - ap.tPh > 0.8) { callout(ex, w); phase(ap, 'horn'); }
+    } else if (ap.ph === 'horn') {
+      go(ap, 'N'); steer(w, 0);
+      if (ap.t - ap.tPh > 1.6) { v.revStart = M.pos; v.revH = w.vessel.h; phase(ap, 'rev'); }
+    } else if (ap.ph === 'rev') {
+      // 倒車加油 1800：船尾斜斜退離碼頭，維持尾開的角度
+      go(ap, 'R', 1800); steer(w, revWheel(w, norm(v.revH + 180)));
+      if (distP(M.pos, v.revStart) >= 7) phase(ap, 'turn');
+    } else if (ap.ph === 'turn') {
+      go(ap, 'R', 1800); steer(w, shore * 3);
+      // 船頭還在轉：提早回舵（轉得越快越早回），避免擺過頭
+      if (M.dockAngle <= 4 + 2.5 * Math.abs(w.vessel.r * R2D)) { phase(ap, 'straight'); ap.idx = 0; }
+    } else if (ap.ph === 'straight') {
+      // 回正後船頭與碼頭平行，繼續直線倒車
+      go(ap, 'R', 1800);
+      steer(w, revWheel(w, norm(w.route.obj.hB + 180)));
+    }
+  },
+
+  // 2 直線倒車：回頭對準最高大樓，倒退到後退點
+  2(ap, w, ex, M) {
+    // 船頭保持與碼頭平行（船尾對準最高大樓），以開始倒車時的橫向位置當直線，偏了就小修
+    const o = w.route.obj, v = ap.v;
+    if (!v.p0) v.p0 = M.pos.slice();
+    const sB = sv(o.hB), fB = fv(o.hB);
+    const e = (M.pos[0] - v.p0[0]) * sB[0] + (M.pos[1] - v.p0[1]) * sB[1];
+    const eDot = M.vg[0] * sB[0] + M.vg[1] * sB[1];
+    const pastStraight = (M.pos[0] - o.revEnd[0]) * fB[0] + (M.pos[1] - o.revEnd[1]) * fB[1] < 0;
+    if (!pastStraight) steer(w, revWheel(w, norm(o.hB + 180 + clamp(3 * e + 6 * eDot, -20, 20))));
+    else follow(ap, w, (v.pts ||= segPts(w.route, 2)), { reverse: true, look: 9 }); // 直線段之後依路線退到後退點
+    const remain = (M.pos[0] - o.back[0]) * fB[0] + (M.pos[1] - o.back[1]) * fB[1]; // 還要倒退多遠
+    if (remain > 24) go(ap, 'R', 1800);
+    else if (remain > 8 + 5 * M.sog) go(ap, 'R', 0);
+    else go(ap, 'N');
+  },
+
+  // 3 S 型
+  3(ap, w, ex, M) {
+    const pts = (ap.v.pts ||= segPts(w.route, 3));
+    // 約 4.5 節（對水）繞 S；看前方距離隨速度加長，減少過頭
+    go(ap, 'D', Math.min(w.boatKey === 's168' ? 1050 : 1150, rpmForSpeed(w.boat, 4.5)));
+    follow(ap, w, pts, { look: 6 + 0.8 * M.sog });
+  },
+
+  // 4、5 90 度轉向
+  4(ap, w, ex, M) { turnHandler(ap, w, ex, M, 'turn1H', false); },
+  5(ap, w, ex, M) { turnHandler(ap, w, ex, M, 'turn2H', true); },
+
+  // 6 直線加速
+  6(ap, w, ex, M) {
+    const pts = (ap.v.pts ||= segPts(w.route, 6));
+    go(ap, 'D', rpmForSpeed(w.boat, w.boat.vAccelKn + 1.2));
+    follow(ap, w, pts, { look: Math.max(25, M.sog * 3) });
+  },
+
+  // 7 人員收救
+  7(ap, w, ex, M, dt) {
+    const r = w.route, o = r.obj, v = ap.v, b = w.boat;
+    if (ap.ph === 'start') { phase(ap, 'decel'); v.decel = segPts(r, 7, 0, 1); v.arc = segPts(r, 7, 1, 2); v.app = segPts(r, 7, 2, 3); v.tries = 0; }
+    const rpm18 = rpmForSpeed(b, 18);
+    if (ap.ph === 'decel') {
+      // 考官說科目完成：立刻收油到空檔，降到約 18 節再掛回 18 節轉速
+      if (M.sogKn <= 18.5) v.at18 = true;
+      if (v.at18) go(ap, 'D', rpm18); else go(ap, 'N');
+      if (follow(ap, w, v.decel, { look: 25 }) < 6) { phase(ap, 'uturn'); ap.idx = 0; }
+    } else if (ap.ph === 'uturn') {
+      // 迴轉後段收油，出彎就慢下來準備接近
+      const left = Math.abs(angleDiff(w.vessel.h, o.hA));
+      go(ap, left < 70 ? 'N' : 'D', rpm18);
+      if (follow(ap, w, v.arc, { look: 16 }) < 12) { phase(ap, 'approach'); ap.idx = 0; }
+    } else if (ap.ph === 'approach' || ap.ph === 'creep') {
+      // 沿著「頂流、球放右舷」的接近線：視線導引（看前方 10 m＋）＋積分修正。
+      // 遠處 D 約 4 節，最後 30 m 一直掛 D 怠速（保持舵效、速度可預期），到煞車距離就倒車停。
+      const fA = fv(o.hA), sA = sv(o.hA);
+      const rel = [M.pos[0] - o.stopC[0], M.pos[1] - o.stopC[1]];
+      const d = -(rel[0] * fA[0] + rel[1] * fA[1]);   // 沿接近線還剩多遠
+      const e = rel[0] * sA[0] + rel[1] * sA[1];       // 偏右舷為正
+      if (d < 45 && Math.abs(e) < 4) v.ei = clamp((v.ei || 0) * (1 - 0.05 * dt) + e * dt, -20, 20);
+      const look = 10 + 2 * M.sog;
+      const eDot = M.vg[0] * sA[0] + M.vg[1] * sA[1];  // 橫向速度：提前收舵，避免來回過頭
+      const lim = d < 20 ? 25 : 60;
+      let hT = norm(o.hA - clamp(Math.atan2(e + 5 * eDot + 0.1 * (v.ei || 0), look) * R2D, -lim, lim));
+      // 球在船頭前方、而且太靠船中線：船頭往左偏開，免得撞到球
+      const lb = toLocal(w.vessel, o.M), minSide = b.B / 2 + 1.0;
+      if (lb.fwd > 0 && lb.fwd < 20 && lb.stbd < minSide) hT = norm(hT - clamp((minSide - lb.stbd) * 10, 0, 25));
+      const slow = M.sog < 2;
+      steer(w, clamp(angleDiff(w.vessel.h, hT) / (slow ? 7 : 9) - (slow ? 0.4 : 0.14) * w.vessel.r * R2D, -3, 3));
+      const vAlong = M.vg[0] * fA[0] + M.vg[1] * fA[1];
+      const hErr = Math.abs(angleDiff(w.vessel.h, hT));
+      const grip = b.idleRpm + clamp((hErr - 6) * 25, 0, d < 30 ? 250 : 500);
+      const reach = poleReach({ s: w.vessel, boat: b, o }), zoneMid = -(b.L / 6 + 0.6);
+      if (ap.ph === 'creep') {
+        go(ap, 'D', grip);
+        if (reach.fwd < zoneMid + 0.6 || ap.t - ap.tPh > 8) phase(ap, 'brake');
+        return;
+      }
+      let g = v.g || 'D';
+      if (d > 30) g = M.sog > 3.0 ? (M.sog > 4.5 && d < 60 ? 'R' : 'N') : 'D';
+      else g = M.sog > 1.7 ? 'N' : 'D';
+      if (g !== v.g && ap.t >= (v.gUntil || 0)) { v.g = g; v.gUntil = ap.t + 1.5; }
+      go(ap, v.g, v.g === 'R' ? 2200 : d > 30 ? Math.max(grip, rpmForSpeed(b, 4)) : grip);
+      const vb = Math.max(vAlong, M.sog * 0.9);
+      const brake = (vb * vb) / (2 * 0.2) + vb * 0.9 + 0.3;
+      if (d < 25 && (d <= brake || d < 0.3)) phase(ap, 'brake');
+      if (d < -3) { v.tries++; v.retryFrom = M.pos; phase(ap, 'retry'); }
+    } else if (ap.ph === 'brake') {
+      go(ap, 'R', 2500); steer(w, 0);
+      const fA = fv(o.hA), along = M.vg[0] * fA[0] + M.vg[1] * fA[1];
+      if ((along < 0.08 && ap.t - ap.tPh > 0.8) || ap.t - ap.tPh > 10) phase(ap, 'settle');
+    } else if (ap.ph === 'settle') {
+      go(ap, 'N'); steer(w, 0);
+      if (ap.t - ap.tPh < 1.0) return;
+      const reach = poleReach({ s: w.vessel, boat: b, o }), zoneMid = -(b.L / 6 + 0.6);
+      if (reach.ok && M.sog < 0.3) { const res = poleAttempt(ex, w); if (res.ok) { phase(ap, 'done'); return; } }
+      if (reach.side > 2.0 || reach.side < -0.2 || reach.fwd < zoneMid - 4) { v.tries++; v.retryFrom = M.pos; phase(ap, 'retry'); return; }
+      if (!reach.fwdOk) phase(ap, reach.fwd > zoneMid ? 'creep' : 'nudgeB');
+      else if (ap.t - ap.tPh > 4) phase(ap, 'settle');
+    } else if (ap.ph === 'nudgeB') {
+      // 球稍微在前面：R 怠速往後一點點，球進到右舷後段就空檔
+      const reach = poleReach({ s: w.vessel, boat: b, o });
+      go(ap, 'R', 0); steer(w, 0);
+      if ((reach.fwdOk && reach.fwd > zoneMid - 0.8) || ap.t - ap.tPh > 4 || M.sog > 0.5) phase(ap, 'settle');
+    } else if (ap.ph === 'retry') {
+      // 沒停好：倒退約 20 m 再沿接近線來一次
+      // 倒退路線偏在球的左側（離球 3 m 以上），船尾不會掃到球
+      const fA = fv(o.hA), sA = sv(o.hA);
+      const rel = [M.pos[0] - o.stopC[0], M.pos[1] - o.stopC[1]];
+      const e = rel[0] * sA[0] + rel[1] * sA[1], e0 = -2.5;
+      const sternBall = distP(M.stern, o.M);
+      go(ap, sternBall < 4 && toLocal(w.vessel, o.M).fwd < 0 ? 'N' : 'R', 1500);
+      steer(w, revWheel(w, norm(o.hA + 180 + clamp(3 * (e - e0), -30, 30))));
+      if (distP(M.pos, v.retryFrom) > 14 || -(rel[0] * fA[0] + rel[1] * fA[1]) > 18) { v.ei = 0; phase(ap, 'approach'); }
+    } else if (ap.ph === 'done') { go(ap, 'N'); steer(w, 0); }
+  },
+
+  // 8 靠岸：搜救球後方待命 → 考官「科目靠岸」→ 45° 進岸對準桿子 → 10 m 空檔 → 離岸舵 → 空檔、向岸舵、R 檔煞停 → 空檔、回正
+  8(ap, w, ex, M, dt) {
+    const r = w.route, o = r.obj, v = ap.v, b = w.boat, shore = -r.m, off = r.m;
+    const fA = fv(o.hA), sA = sv(o.hA);
+    if (ap.ph === 'start') { phase(ap, 'backoff'); v.lane = segPts(r, 8, 2, 3); }
+    if (ap.ph === 'backoff') {
+      // 倒退到球後方，倒退路線偏在球左側，船尾不掃到球
+      const rel = [M.pos[0] - o.M[0], M.pos[1] - o.M[1]];
+      const e = rel[0] * sA[0] + rel[1] * sA[1], e0 = -(b.B / 2 + 2.5);
+      go(ap, 'R', 0);
+      steer(w, revWheel(w, norm(o.hA + 180 + clamp(3 * (e - e0), -30, 30))));
+      if (toLocal(w.vessel, o.M).fwd >= 9 || distP(M.pos, o.waitP) < 2) phase(ap, 'hold');
+    } else if (ap.ph === 'hold') {
+      const e = (M.pos[0] - o.waitP[0]) * fA[0] + (M.pos[1] - o.waitP[1]) * fA[1];
+      const vAlong = M.vg[0] * fA[0] + M.vg[1] * fA[1];
+      if (e > 1.5 || vAlong > 0.35) go(ap, 'R', 0);
+      else if (e < -2.5 || vAlong < -0.35) go(ap, 'D', 0);
+      else if (Math.abs(vAlong) < 0.12) go(ap, 'N');
+      const g = w.engine.gear;
+      steer(w, g === 'D' ? fwdWheel(w, o.hA) : g === 'R' ? revWheel(w, norm(o.hA + 180)) : 0);
+      if (ex.cur.v.cmd) { phase(ap, 'transit'); ap.idx = 0; }
+    } else if (ap.ph === 'transit') {
+      // 回碼頭：直接開向 45° 進岸線的起點（線長 40 m），遠處約 6 節，接近時降到約 2 節
+      const fD = fv(o.hD), P1 = [o.cA[0] - fD[0] * 40, o.cA[1] - fD[1] * 40];
+      const dl = distP(M.pos, P1);
+      // 搜救球在船頭前方：先從球的左側繞過去
+      const lb = toLocal(w.vessel, o.M);
+      const aim = lb.fwd > -3 && lb.fwd < 25 && Math.abs(lb.stbd) < 7 ? [o.M[0] - sA[0] * 10, o.M[1] - sA[1] * 10] : P1;
+      steer(w, fwdWheel(w, bearing(M.pos, aim)));
+      const vT = clamp(0.9 + 0.025 * dl, 0.9, 3.2);
+      let g = v.g || 'D';
+      if (dl > 60) g = 'D';
+      else g = M.sog > vT + 0.25 ? 'N' : M.sog < vT - 0.15 ? 'D' : g;
+      if (g !== v.g && ap.t >= (v.gUntil || 0)) { v.g = g; v.gUntil = ap.t + 1.5; }
+      go(ap, v.g, dl > 60 ? rpmForSpeed(b, 6) : 0);
+      if (dl < 8 || (M.pos[0] - P1[0]) * fD[0] + (M.pos[1] - P1[1]) * fD[1] > 0) phase(ap, 'line45');
+    } else if (ap.ph === 'line45') {
+      // 45° 進岸：沿著對準桿子的直線（視線導引＋橫向速度阻尼）；船頭 10 m 內空檔滑進
+      const fD = fv(o.hD), sD = sv(o.hD);
+      const rel = [M.pos[0] - o.cA[0], M.pos[1] - o.cA[1]];
+      const e = rel[0] * sD[0] + rel[1] * sD[1], eDot = M.vg[0] * sD[0] + M.vg[1] * sD[1];
+      const hT = norm(o.hD - clamp(Math.atan2(e + 4 * eDot, 8 + 2 * M.sog) * R2D, -25, 25));
+      steer(w, clamp(angleDiff(w.vessel.h, hT) / 7 - 0.6 * w.vessel.r * R2D, -3, 3));
+      // 船頭 18 m 起空檔滑行；10 m 內還太快就短暫倒車減速
+      // 船頭偏太多（風吹偏）就掛 D 怠速找回舵效；10 m 內速度太快就短暫倒車
+      const hErr = Math.abs(angleDiff(w.vessel.h, hT));
+      let g = v.g || 'D';
+      if (M.bowDock <= 10.5) g = M.sog > 0.85 ? 'R' : hErr > 10 && M.sog < 0.7 ? 'D' : 'N';
+      else if (M.bowDock <= 18) g = hErr > 8 || M.sog < 0.6 ? 'D' : 'N';
+      else g = M.sog > 1.3 && hErr < 8 ? 'N' : 'D';
+      if (g !== v.g && ap.t >= (v.gUntil || 0)) { v.g = g; v.gUntil = ap.t + 1.2; }
+      go(ap, v.g, v.g === 'R' ? 1300 : 0);
+      if (M.dockDist <= 4.0) { phase(ap, 'off'); v.h0 = w.vessel.h; }
+    } else if (ap.ph === 'off') {
+      // 離岸舵：D 怠速推一下，船頭轉向與碼頭平行
+      go(ap, ap.t - ap.tPh > 0.8 && ap.t - ap.tPh < 2.8 ? 'D' : 'N', b.idleRpm + 230); steer(w, off * 3);
+      if (M.dockAngle <= 24 || M.dockDist <= 0.8 || ap.t - ap.tPh > 5) phase(ap, 'brake');
+    } else if (ap.ph === 'brake') {
+      // 空檔 → 向岸舵 → R 檔煞停：倒車時船尾被拉向碼頭
+      // 船尾在外（船頭朝碼頭）：向岸舵把船尾拉進；船頭已經朝外：改離岸舵，避免越拉越歪
+      const bowOut = angleDiff(o.hB, w.vessel.h) * shore < 0;
+      go(ap, 'R', v.settling ? 1000 : 1500);
+      steer(w, M.dockAngle > 6 && !bowOut ? shore * 3 : 0);
+      if (ap.t - ap.tPh > 1.5 && M.sog < 0.1) { v.settling = true; phase(ap, 'final'); }
+      if (ap.t - ap.tPh > 10) phase(ap, 'final');
+    } else if (ap.ph === 'final') {
+      go(ap, 'N'); steer(w, 0);
+      if (ap.t - ap.tPh > 3) {
+        if (M.dockDist > 1.3 && M.dockDist < 8) phase(ap, 'creep');
+        else if (M.dockAngle > 12) phase(ap, 'square');
+      }
+    } else if (ap.ph === 'creep') {
+      // 平行但離碼頭太遠：D 怠速＋向岸舵讓船頭斜向碼頭，再倒車＋向岸舵把船尾拉進來
+      go(ap, 'D', 0); steer(w, shore * 2.5);
+      const bowIn = angleDiff(o.hB, w.vessel.h) * shore > 0;
+      if ((bowIn && M.dockAngle >= 14) || ap.t - ap.tPh > 4 || M.dockDist <= 0.6) phase(ap, 'brake');
+    } else if (ap.ph === 'square') {
+      // 船身沒擺平：船尾在外 → 倒車＋向岸舵把船尾拉進來；船頭在外 → D 怠速＋向岸舵把船頭帶進來
+      const bowOut = angleDiff(o.hB, w.vessel.h) * shore < 0;
+      go(ap, bowOut ? 'D' : 'R', 0); steer(w, shore * 3);
+      if (M.dockAngle <= 8 || ap.t - ap.tPh > (bowOut ? 2 : 3)) phase(ap, bowOut ? 'brake' : 'final');
+    }
+  },
+
+  // 9 結束
+  9(ap, w) { go(ap, 'N'); steer(w, 0); },
+};
+
+function turnHandler(ap, w, ex, M, key, straightFirst) {
+  const o = w.route.obj, target = o[key], sign = w.route.m, v = ap.v;
+  const prevH = key === 'turn1H' ? w.route.items[4].segs[0].poses[0].h : o.turn1H;
+  const lockIdx = stepIdxOf(ex, 'fullLock');
+  if (ap.ph === 'start') phase(ap, 'approach');
+  go(ap, 'D', w.boatKey === 's168' ? 1050 : 1150);
+  if (ap.ph === 'approach') {
+    steer(w, fwdWheel(w, prevH));
+    const ready = ex.cur.stepIdx >= lockIdx;
+    const far = straightFirst ? ex.cur.dist >= 10 : ap.t - ap.tPh > 1.5;
+    if (ready && far) phase(ap, 'turn');
+  } else if (ap.ph === 'turn') {
+    steer(w, sign * 3);
+    const lead = w.boatKey === 's168' ? 32 : 26;
+    if (Math.abs(angleDiff(w.vessel.h, target)) <= lead) phase(ap, 'ease');
+  } else {
+    steer(w, fwdWheel(w, target));
+  }
+  v.last = M;
+}

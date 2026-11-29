@@ -1,0 +1,229 @@
+// 十個科目的步驟條件、科目完成條件與扣分規則（規格書第 11 章，非官方簡化規則）。
+// c：判定用的情境，見 exam.js 的 makeCtx()。c.pen(點數, 原因, key) 扣分；同一個 key 一個科目只扣一次。
+
+import { angleDiff, norm } from '../util/math.js';
+import { bearing, distP, toLocal } from './geo.js';
+
+const absErr = (h, target) => Math.abs(angleDiff(target, h));
+
+/** 船尾指向與最高大樓方位的偏差（度） */
+export const sternTowerErr = (c) => Math.abs(angleDiff(norm(c.s.h + 180), bearing(c.M.stern, c.o.tower)));
+/** 船頭指向與最高大樓方位的偏差（度） */
+export const bowTowerErr = (c) => Math.abs(angleDiff(c.s.h, bearing(c.M.bow, c.o.tower)));
+
+/** 竿子可及：搜救球在右舷船尾 1/3、距船殼 2 m 內（竿長 1.5 m＋手臂） */
+export function poleReach(c) {
+  const b = c.boat, l = toLocal(c.s, c.o.M);
+  const fwdOk = l.fwd >= -b.L / 2 - 0.4 && l.fwd <= -b.L / 2 + b.L / 3 + 0.6;
+  const side = l.stbd - b.B / 2;
+  return { ok: fwdOk && side >= -0.3 && side <= 2.0 + c.o.mobR, fwd: l.fwd, side, fwdOk };
+}
+
+function passed(c, x0, dir) {
+  const px = c.it.v.prevX ?? c.s.x;
+  return (px - x0) * dir < 0 && (c.s.x - x0) * dir >= 0;
+}
+
+export const ITEMS = [
+  // 0 開始
+  {
+    steps: {
+      vest: (c) => c.it.age > 1.2,
+      engine: (c) => c.gear === 'N' && c.it.age > 2.2,
+      report: () => true,
+    },
+    update(c) {
+      if (c.e.gear !== 'N' && !c.it.v.early) { c.it.v.early = true; c.pen(2, '還沒報告開始就進檔', 'early'); }
+    },
+    done: (c) => c.it.stepIdx >= 3 || c.it.v.early,
+  },
+
+  // 1 離岸
+  {
+    start(c) { c.it.v.revDist = 0; c.it.v.tN = -1; c.it.v.everD = false; },
+    steps: {
+      shoreWheel: (c) => c.wheel * c.shore >= 1.5 && c.gear === 'D',
+      stern45: (c) => c.M.dockAngle >= 40,
+      horn: (c) => c.gear === 'N' && Math.abs(c.wheel) < 0.3 && c.hornsSince(c.it.v.tN) >= 3,
+      rev1800: (c) => c.gear === 'R' && Math.abs(c.rpm - 1800) <= 220,
+      shoreWheel2: (c) => c.it.v.revDist >= 7 && c.wheel * c.shore >= 1.0,
+      parallel: (c) => c.M.dockAngle <= 12 && Math.abs(c.wheel) < 0.5,
+      tower: (c) => c.M.dockAngle <= 8,
+    },
+    update(c) {
+      const v = c.it.v;
+      if (c.gear === 'D') v.everD = true;
+      if (c.gear === 'N' && c.prevGear !== 'N') v.tN = c.t;
+      if (c.gear === 'R' && c.prevGear !== 'R') {
+        if (c.hornsSince(v.tN) < 3) c.pen(3, '倒車前沒有鳴笛三短聲', 'horn');
+        if (Math.abs(c.wheel) > 0.6) c.pen(2, '舵沒回正就倒車', 'center');
+      }
+      if (c.gear === 'R') v.revDist += c.stepDist;
+    },
+    done: (c) => c.it.v.revDist >= 5 && c.M.dockAngle <= 8 && c.M.dockDist >= 4,
+  },
+
+  // 2 直線倒車
+  {
+    start(c) { c.it.v.off = false; c.it.v.y0 = c.s.y; },
+    steps: {
+      align: (c) => c.it.age > 0.8 && sternTowerErr(c) <= 4,
+      fix: (c) => c.it.dist >= 20,
+      back: (c) => distP(c.M.pos, c.o.back) <= 8 && c.gear === 'N',
+    },
+    update(c) {
+      const o = c.o, v = c.it.v, dir = Math.sign(o.revEnd[0] - o.E1[0]);
+      const onStraight = (c.s.x - o.E1[0]) * dir >= 0 && (c.s.x - o.revEnd[0]) * dir <= 0;
+      if (onStraight) {
+        // 直線：以開始倒車時的橫向位置為準，倒退過程側移超過 2.5 m 才算偏離
+        const dev = Math.abs(c.s.y - v.y0);
+        if (dev > 2.5 && !v.off) { v.off = true; c.pen(3, `直線倒車偏離航道 ${dev.toFixed(1)} m`, 'dev' + Math.floor(c.it.age / 10)); }
+        if (dev < 1.5) v.off = false;
+      }
+      if (c.gear === 'D') c.pen(3, '直線倒車中途改前進檔', 'gearD');
+      if ((c.s.x - o.back[0]) * dir > 15 && !v.over) { v.over = true; c.pen(2, '沒在後退點停住', 'over'); }
+    },
+    done: (c) => (distP(c.M.pos, c.o.back) <= 8 && c.gear !== 'R' && c.M.sog < 1.2) || c.it.v.over,
+  },
+
+  // 3 S 型
+  {
+    start(c) { c.it.v.n = 0; c.it.v.prevX = c.s.x; },
+    steps: {
+      shift: (c) => c.gear === 'D' || c.it.age > 3,
+      b1: (c) => c.it.v.n >= 1,
+      b2: (c) => c.it.v.n >= 2,
+      b3: (c) => c.it.v.n >= 3,
+    },
+    update(c) {
+      const v = c.it.v, dir = -c.m; // 左靠版面 S 型往 −x
+      const b = c.o.buoys[v.n];
+      if (b && passed(c, b.p[0], dir)) {
+        const dockSide = c.s.y < b.p[1];
+        const want = v.n === 1 ? false : true; // 第 1、3 顆從碼頭側，第 2 顆從外側
+        if (dockSide !== want) c.pen(10, `第 ${v.n + 1} 顆浮球繞錯邊`, 'wrong' + v.n);
+        v.n++;
+      }
+      v.prevX = c.s.x;
+    },
+    done: (c) => c.it.v.n >= 3 && (c.s.x - c.o.buoys[2].p[0]) * -c.m >= 10,
+  },
+
+  // 4 90 度轉向（一）
+  turnItem('turn1H', false),
+  // 5 90 度轉向（二）
+  turnItem('turn2H', true),
+
+  // 6 直線加速
+  {
+    start(c) { c.it.v.maxKn = 0; c.it.v.reached = false; c.it.v.prevX = c.s.x; },
+    steps: {
+      call: () => true,
+      aim: (c) => bowTowerErr(c) <= 5,
+      speed: (c) => c.M.sogKn >= c.boat.vAccelKn - 1.5,
+      pass: (c) => c.it.v.passed,
+    },
+    update(c) {
+      const v = c.it.v, target = c.boat.vAccelKn;
+      v.maxKn = Math.max(v.maxKn, c.M.sogKn);
+      if (c.M.sogKn >= target - 1.5) v.reached = true;
+      if (v.reached && !v.passed && c.M.sogKn < target - 5) c.pen(3, '還沒經過搜救球就提早減速', 'early');
+      if (v.reached && absErr(c.s.h, c.o.accelH) > 10) c.pen(2, '加速時航向偏差超過 10°', 'heading');
+      if (passed(c, c.o.M[0], c.m)) v.passed = true;
+      v.prevX = c.s.x;
+    },
+    finish(c) { if (c.it.v.maxKn < c.boat.vAccelKn - 2) c.pen(3, `最高只到 ${c.it.v.maxKn.toFixed(1)} 節（目標約 ${c.boat.vAccelKn} 節）`, 'slow'); },
+    done: (c) => c.it.v.passed,
+  },
+
+  // 7 人員收救
+  {
+    start(c) { c.it.v.slowed = false; c.it.v.attempts = 0; c.it.v.rpm0 = c.rpm; },
+    steps: {
+      slow: (c) => c.it.v.slowed,
+      uturn: (c) => absErr(c.s.h, c.o.accelH) >= 150,
+      call: () => true,
+      approach: (c) => distP(c.M.pos, c.o.M) <= 16 && toLocal(c.s, c.o.M).stbd > 0,
+      stop: (c) => c.M.sog < 0.3 && c.gear === 'N' && distP(c.M.pos, c.o.M) <= 9,
+      pole: (c) => c.it.v.poleOk,
+    },
+    update(c) {
+      const v = c.it.v;
+      // 自己減速：收油（轉速明顯下降）、退空檔，或速度已降到 20 節以下
+      if (c.gear !== 'D' || c.rpm <= v.rpm0 - 500 || c.M.sogKn <= 20) v.slowed = true;
+      if (c.it.age >= 2.5 && !v.slowed && !v.slowPen) { v.slowPen = true; c.pen(3, '科目完成後 2 秒內沒有自己減速', 'slow'); }
+      const ob = c.M.stern, dProp = distP(ob, c.o.M);
+      if (dProp < 2 && c.gear !== 'N') c.pen(10, '搜救球在舷外機 2 m 內仍在檔（危險）', 'prop', true);
+    },
+    done: (c) => c.it.v.poleOk,
+  },
+
+  // 8 靠岸（含搜救球後方待命）
+  {
+    start(c) { c.it.v.phase = 'backoff'; c.it.v.cmd = false; c.it.v.revUsed = false; },
+    steps: {
+      backoff: (c) => toLocal(c.s, c.o.M).fwd >= 5,
+      wait: (c) => c.it.v.cmd,
+      approach45: (c) => c.M.dockDist <= 22 && c.M.dockAngle >= 25 && c.M.dockAngle <= 65,
+      d10: (c) => c.M.bowDock <= 10.5 && (c.gear === 'N' || c.rpm <= c.boat.idleRpm + 150),
+      off: (c) => c.M.dockDist <= 6 && c.wheel * c.off >= 0.5,
+      brake: (c) => c.it.v.revUsed && c.M.sog < 0.2 && c.gear === 'N',
+      center: (c) => Math.abs(c.wheel) < 0.3,
+    },
+    update(c) {
+      const v = c.it.v, o = c.o;
+      if (v.phase === 'backoff' && toLocal(c.s, o.M).fwd >= 5) {
+        v.phase = 'wait';
+        v.cmdAt = c.it.age + c.ex.waitSeconds();
+      }
+      if (v.phase === 'wait') {
+        if (distP(c.M.pos, o.waitP) > 25 || c.M.dockDist < 40) c.pen(3, '考官說「科目靠岸」前就離開待命區', 'leave');
+        if (c.it.age >= v.cmdAt) { v.cmd = true; v.phase = 'dock'; c.examiner('dock'); }
+      }
+      if (v.phase === 'dock') {
+        if (c.gear === 'R') v.revUsed = true;
+        if (c.M.bowDock <= 10 && c.gear === 'D' && c.rpm > c.boat.idleRpm + 250) c.pen(3, '距碼頭 10 m 內還在加油', 'throttle');
+      }
+    },
+    done: (c) => c.it.v.phase === 'dock' && c.M.dockDist <= 1.3 && c.M.dockAngle <= 12 && c.M.sog < 0.25 && c.gear === 'N'
+      && Math.abs(c.wheel) < 0.4 && Math.abs(c.s.x - c.o.berth.x) < 20,
+  },
+
+  // 9 結束
+  {
+    steps: {
+      neutral: (c) => c.gear === 'N',
+      moor: () => true,
+      end: () => true,
+    },
+    // 靠妥後空檔就開始繫纜（船固定在碼頭邊，不再被風吹撞）
+    update(c) { if (c.it.stepIdx >= 1 && c.M.dockDist < 2) c.w.moored = true; },
+    done: (c) => c.it.stepIdx >= 3,
+  },
+];
+
+function turnItem(key, straightFirst) {
+  return {
+    start(c) { c.it.v.full = false; c.it.v.over = 0; c.it.v.hold = 0; },
+    steps: {
+      ...(straightFirst ? { straight: (c) => c.it.dist >= 8 } : {}),
+      callTurn: () => true,
+      fullLock: (c) => c.wheel * c.turnSign >= 2.9,
+      ease: (c) => absErr(c.s.h, c.o[key]) <= 25,
+      done: (c) => absErr(c.s.h, c.o[key]) <= 6,
+    },
+    update(c, dt) {
+      const v = c.it.v, target = c.o[key];
+      if (c.wheel * c.turnSign >= 2.9) v.full = true;
+      // 轉過頭：往轉向方向超過目標航向
+      const over = angleDiff(target, c.s.h) * c.turnSign;
+      if (v.full) v.over = Math.max(v.over, over);
+      v.hold = absErr(c.s.h, target) <= 5 && Math.abs(c.wheel) < 0.7 ? v.hold + dt : 0;
+    },
+    finish(c) {
+      if (!c.it.v.full) c.pen(2, '沒有轉到滿舵', 'full');
+      if (c.it.v.over > 15) c.pen(3, `轉過頭 ${Math.round(c.it.v.over)}°`, 'over');
+    },
+    done: (c) => c.it.v.full && c.it.v.hold >= 1.2,
+  };
+}

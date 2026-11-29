@@ -46,6 +46,7 @@ export function windVector(env) {
 export function currentAt(env, x, y) {
   const dir = env.tide === 'flood' ? -1 : 1;
   let s = env.currentKn * KN;
-  if (env.nearDockSlow && y < 6) s *= 0.5 + 0.5 * Math.max(0, y) / 6;
+  // 浮動碼頭旁水流被擋住：8 m 內流速遞減到兩成
+  if (env.nearDockSlow && y < 8) s *= 0.2 + 0.8 * Math.max(0, y) / 8;
   return [dir * s, 0];
 }

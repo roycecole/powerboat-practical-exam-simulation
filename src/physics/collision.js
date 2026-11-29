@@ -3,7 +3,8 @@
 import { fv, sv } from '../util/math.js';
 import { hullPoints } from './vessel.js';
 
-const RESTITUTION = 0.25, FRICTION = 0.3, MIN_REPORT = 0.05;
+// 碰墊接觸很柔軟：反彈係數低；0.12 m/s 以下的輕靠不回報（評分門檻 0.3 m/s，紅框提示門檻 0.2 m/s）
+const RESTITUTION = 0.12, FRICTION = 0.3, MIN_REPORT = 0.12;
 
 function worldPoint(s, p) {
   const f = fv(s.h), st = sv(s.h);
@@ -57,6 +58,17 @@ export function resolveCollisions(boat, s, obj, currentWorld, events) {
     if (p[1] < wall) maxDock = Math.max(maxDock, applyContact(boat, s, p, [0, 1], wall - p[1], currentWorld));
     if (p[1] > obj.bankFarY) maxDock = Math.max(maxDock, applyContact(boat, s, p, [0, -1], p[1] - obj.bankFarY, currentWorld));
   }
+
+  // 停在碼頭的其他船（矩形障礙物）
+  let maxBoat = 0;
+  for (const ob of obj.obstacles || []) {
+    for (const p of pts) {
+      if (p[0] <= ob.x0 || p[0] >= ob.x1 || p[1] <= ob.y0 || p[1] >= ob.y1) continue;
+      const pen = [[p[0] - ob.x0, [-1, 0]], [ob.x1 - p[0], [1, 0]], [ob.y1 - p[1], [0, 1]]].sort((a, b) => a[0] - b[0])[0];
+      maxBoat = Math.max(maxBoat, applyContact(boat, s, p, pen[1], pen[0], currentWorld));
+    }
+  }
+  if (maxBoat > MIN_REPORT) events.push({ type: 'collision', target: 'boat', speed: maxBoat });
 
   // 浮球：船體多邊形各邊與圓
   const balls = [...obj.buoys.map((b, i) => ({ c: b.p, r: b.r, id: 's' + (i + 1) })), { c: obj.M, r: obj.mobR, id: 'mob' }];
