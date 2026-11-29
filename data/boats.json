@@ -1,0 +1,26 @@
+{
+  "strategy": {
+    "name": "戰略",
+    "note": "尺寸、重量為推估；250 hp 依照片確認",
+    "L": 9.5, "B": 3.0, "draft": 0.55, "mass": 4000,
+    "hp": 250, "idleRpm": 700, "maxRpm": 6000, "revMaxRpm": 3000,
+    "vMaxKn": 33, "vAccelKn": 26, "vTurnKn": 18,
+    "deltaMaxDeg": 35, "wheelTurns": 3,
+    "windLatArea": 22, "windFrontArea": 7, "windCE": 0.04,
+    "propWalk": 0.12, "rpmTauUp": 0.9, "rpmTauDown": 0.6,
+    "helmEye": { "x": 0.6, "y": 0.3, "z": 1.65 },
+    "sightRef": { "type": "bow" }
+  },
+  "s168": {
+    "name": "168",
+    "note": "尺寸、重量、馬力為推估",
+    "L": 7.5, "B": 2.6, "draft": 0.5, "mass": 2500,
+    "hp": 115, "idleRpm": 750, "maxRpm": 6000, "revMaxRpm": 3000,
+    "vMaxKn": 27, "vAccelKn": 24, "vTurnKn": 18,
+    "deltaMaxDeg": 35, "wheelTurns": 3,
+    "windLatArea": 15, "windFrontArea": 5, "windCE": 0.08,
+    "propWalk": 0.07, "rpmTauUp": 0.7, "rpmTauDown": 0.5,
+    "helmEye": { "x": 0.55, "y": 0.0, "z": 1.55 },
+    "sightRef": { "type": "tachometer" }
+  }
+}

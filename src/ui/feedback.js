@@ -1,0 +1,49 @@
+// 操作回饋（規格書 6.4）：震動、碰撞紅框、提示字。聲音在 M2 加入。
+// iPhone 的瀏覽器不支援 navigator.vibrate，呼叫會被安全忽略。
+
+const canVibrate = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+
+export function createFeedback({ toasts, hitFrame }) {
+  const state = { vibrate: true };
+  const buzz = (pattern) => { if (state.vibrate && canVibrate) { try { navigator.vibrate(pattern); } catch { /* 不支援時忽略 */ } } };
+  const toast = (text, cls = '') => {
+    const el = document.createElement('div');
+    el.className = 'toast ' + cls;
+    el.textContent = text;
+    toasts.appendChild(el);
+    setTimeout(() => el.remove(), 1700);
+    while (toasts.children.length > 3) toasts.firstChild.remove();
+  };
+  const flash = (strength) => {
+    hitFrame.style.setProperty('--hit', String(Math.min(0.35, 0.12 + strength * 0.2)));
+    hitFrame.classList.remove('on'); void hitFrame.offsetWidth; hitFrame.classList.add('on');
+  };
+
+  function handle(ev) {
+    switch (ev.type) {
+      case 'gear':
+        if (ev.gear === 'N') { buzz(25); } else { buzz(80); toast(ev.gear === 'D' ? 'D 檔' : 'R 檔', 'ok'); }
+        break;
+      case 'harshShift': {
+        const s = ev.severity;
+        buzz([40, 20, 40, 20, Math.round(100 + 120 * s)]);
+        toast(ev.reason === 'rpm' ? '換檔過快（轉速太高）' : '換檔過快（空檔沒停頓）', 'warn');
+        break;
+      }
+      case 'fullLock': buzz(150); toast(ev.side === 'R' ? '右滿舵' : '左滿舵'); break;
+      case 'center': buzz(20); break;
+      case 'collision': {
+        const sp = ev.speed;
+        buzz(sp > 0.6 ? [200, 60, 200] : 100);
+        flash(sp);
+        const what = ev.target === 'dock' ? '碼頭' : ev.target === 'mob' ? '搜救球' : '浮球';
+        toast(`碰撞${what} ${sp.toFixed(1)} m/s`, 'danger');
+        break;
+      }
+      case 'horn': toast('叭'); break;
+      case 'unmoor': toast('解纜，離開泊位', 'ok'); break;
+      default: break;
+    }
+  }
+  return { state, handle, toast, canVibrate };
+}

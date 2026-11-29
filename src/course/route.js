@@ -1,0 +1,197 @@
+// 十個科目的理想路線（與設計稿 docs/design/course-and-ui.html 的 buildRoute 相同）。
+// 'ebb'＝左靠・退潮版面（船頭朝 −x 上游）；'flood'＝右靠・漲潮版面（對 x=0 鏡像）。
+// 人員收救的搜救球永遠放在右舷（不隨鏡像），因為收救人員固定在右舷船尾。
+
+import { norm, fv, sv, add, sub, mul, hdg, dist } from '../util/math.js';
+
+function catmull(pts, n) {
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    for (let j = 0; j < n; j++) {
+      const t = j / n, t2 = t * t, t3 = t2 * t;
+      const c = (k) => 0.5 * ((2 * p1[k]) + (-p0[k] + p2[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2 + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3);
+      out.push([c(0), c(1)]);
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+const line = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]);
+function posesFromPath(pts, mode) {
+  return pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    let h = hdg(b[0] - a[0], b[1] - a[1]);
+    if (mode === 'rev') h = norm(h + 180);
+    return { x: p[0], y: p[1], h };
+  });
+}
+/** dh>0 右轉（順時針），dh<0 左轉 */
+function arcTurn(c, r, h0, dh) {
+  const n = Math.max(8, Math.round(Math.abs(dh) / 5)), out = [], k = dh > 0 ? -r : r;
+  for (let i = 0; i <= n; i++) {
+    const h = h0 + dh * i / n, s = sv(h);
+    out.push({ x: c[0] + k * s[0], y: c[1] + k * s[1], h: norm(h) });
+  }
+  return out;
+}
+
+export const ITEM_NAMES = ['開始', '離岸', '直線倒車', 'S 型', '90 度轉向（一）', '90 度轉向（二）', '直線加速', '人員收救', '靠岸', '結束'];
+
+/**
+ * @param {'ebb'|'flood'} tide
+ * @param {object} boat  data/boats.json 中的一艘
+ * @param {object} C     data/course.json
+ */
+export function buildRoute(tide, boat, C) {
+  const m = tide === 'ebb' ? 1 : -1;
+  const P = (x, y) => [m * x, y];
+  const H = (h) => norm(m === 1 ? h : 360 - h);
+  const { L, B } = boat, L2 = L / 2;
+  const turnR = m === 1 ? '右' : '左', awayDir = m === 1 ? '左' : '右', shoreDir = m === 1 ? '左' : '右', offDir = m === 1 ? '右' : '左';
+  const items = [];
+  const pose = (p, h) => ({ x: p[0], y: p[1], h: norm(h) });
+  const item = (id, src) => { const it = { id, name: ITEM_NAMES[id], src, segs: [], cps: [], done: null, doneText: '' }; items.push(it); return it; };
+  const seg = (it, mode, poses, v) => it.segs.push({ mode, poses, v });
+  const cp = (it, p, text) => it.cps.push({ x: p[0], y: p[1], text });
+
+  const pole = P(C.poleX, 0);
+  const berthC = P(C.berthX, C.berthClear + B / 2), hB = H(270), berth = pose(berthC, hB);
+
+  const i0 = item(0, '草稿');
+  seg(i0, 'hold', [berth, berth]);
+  cp(i0, berthC, '穿救生衣、開船前檢查'); cp(i0, berthC, '空檔發動'); cp(i0, berthC, '報告開始');
+  i0.done = berth; i0.doneText = '報告完成、解纜後';
+
+  // 1 離岸
+  const i1 = item(1, '口訣');
+  const bowP = add(berthC, mul(fv(hB), L2));
+  const pv = [];
+  for (let k = 0; k <= 12; k++) { const h = hB - m * 45 * k / 12; pv.push(pose(sub(bowP, mul(fv(h), L2)), h)); }
+  seg(i1, 'pivot', pv);
+  const h45 = H(225), c1 = [pv[12].x, pv[12].y], c2 = add(c1, mul(fv(h45), -10));
+  seg(i1, 'rev', posesFromPath(line(c1, c2, 10), 'rev'), 7);
+  const stern = sub(c2, mul(fv(h45), L2)), P0 = add(stern, mul(fv(h45), 0.2 * L));
+  const rt = [];
+  for (let k = 0; k <= 12; k++) { const t = k / 12, h = h45 + m * 45 * t, Pp = add(P0, [m * 3 * t, 0.6 * t]); rt.push(pose(add(Pp, mul(fv(h), 0.3 * L)), h)); }
+  seg(i1, 'rev', rt, 5);
+  const E1 = rt[12], revY = E1.y;
+  cp(i1, bowP, `向岸舵（${shoreDir}）、進檔不加油（水流大可加一點油）`);
+  cp(i1, c1, '尾開 45 度'); cp(i1, c1, '空檔、回正舵，說「叭叭叭」');
+  cp(i1, add(c1, mul(fv(h45), -3)), '倒車加油 1800 rpm');
+  cp(i1, c2, `倒退約 10 公尺 → 向岸舵（${shoreDir}）`);
+  cp(i1, [E1.x, E1.y], '快跟碼頭平行 → 回正舵'); cp(i1, [E1.x, E1.y], '對準最高大樓');
+  i1.done = E1; i1.doneText = '船身與碼頭平行、船尾對準最高大樓';
+
+  // 2 直線倒車（末段倒退到浮球列高度的後退點）
+  const i2 = item(2, '口訣');
+  const revEnd = P(40, revY), back = P(80, 28);
+  seg(i2, 'rev', posesFromPath(line([E1.x, E1.y], revEnd, 24), 'rev'), 6);
+  seg(i2, 'rev', posesFromPath(catmull([revEnd, P(52, revY + 1.5), P(62, 21.5), P(72, 27.3), back], 8), 'rev'), 4);
+  cp(i2, [E1.x + m * 6, revY], '對齊最高大樓（回頭看船尾）');
+  cp(i2, P(15, revY), '偏了就修：打舵方向＝船尾轉向');
+  cp(i2, back, '倒退到後退點（浮球列高度），空檔');
+  i2.done = pose(back, hB); i2.doneText = '到達後退點';
+
+  // 3 S 型：第 1 顆從碼頭側通過
+  const i3 = item(3, '草稿');
+  const sideIn = m === 1 ? '左' : '右', b1 = m === 1 ? '右' : '左', b2 = m === 1 ? '左' : '右';
+  const sPts = [[80, 28], [62, 27], [45, 23.5], [30, 23], [15, 30], [0, 37], [-15, 30], [-30, 23], [-45, 24], [-52, 24]].map((p) => P(p[0], p[1]));
+  seg(i3, 'fwd', posesFromPath(catmull(sPts, 10), 'fwd'), 10);
+  cp(i3, P(55, 26), `直線後退後，船往${sideIn}（碼頭側）靠`);
+  cp(i3, P(30, 23), `第 1 顆：球在${b1}舷${m === 1 ? '' : '（左進）'}，提早轉舵`);
+  cp(i3, P(0, 37), `第 2 顆：球在${b2}舷（船走外側），過球就回舵`);
+  cp(i3, P(-30, 23), `第 3 顆：球在${b1}舷，頂流往前出`);
+  i3.done = pose(P(-52, 24), hB); i3.doneText = '通過第 3 顆浮球';
+
+  // 4、5 兩次 90 度轉向
+  const i4 = item(4, '口訣');
+  seg(i4, 'fwd', posesFromPath(line(P(-52, 24), P(-62, 24), 4), 'fwd'), 9);
+  const a4 = arcTurn(P(-62, 33), 9, H(270), m * 90); seg(i4, 'fwd', a4, 6);
+  cp(i4, P(-55, 24), `喊「${turnR} 90 度」`); cp(i4, P(-62, 24), `喊「${turnR}滿舵」，轉滿 3 圈`);
+  cp(i4, [a4[a4.length - 5].x, a4[a4.length - 5].y], '接近新航向，提前回舵');
+  cp(i4, [a4[a4.length - 1].x, a4[a4.length - 1].y], '喊「90 度到」');
+  i4.done = a4[a4.length - 1]; i4.doneText = '航向轉到位（±5°）、舵回正';
+
+  const i5 = item(5, '口訣');
+  seg(i5, 'fwd', posesFromPath(line(P(-71, 33), P(-71, 46), 6), 'fwd'), 9);
+  const a5 = arcTurn(P(-62, 46), 9, H(0), m * 90); seg(i5, 'fwd', a5, 6);
+  cp(i5, P(-71, 40), `喊「${turnR} 90 度」`); cp(i5, P(-71, 46), `喊「${turnR}滿舵」，轉滿 3 圈`);
+  cp(i5, [a5[a5.length - 5].x, a5[a5.length - 5].y], '接近新航向，提前回舵');
+  cp(i5, [a5[a5.length - 1].x, a5[a5.length - 1].y], '喊「90 度到」');
+  i5.done = a5[a5.length - 1]; i5.doneText = '航向轉到位（±5°）、舵回正';
+
+  // 6 直線加速
+  const i6 = item(6, '口訣');
+  const AY = C.accelY, a6e = P(C.mobX, AY);
+  seg(i6, 'fwd', posesFromPath(line(P(-62, AY), a6e, 40), 'fwd'), 34);
+  cp(i6, P(-50, AY), '喊「直線加速」'); cp(i6, P(-25, AY), '船頭對準最高大樓');
+  cp(i6, P(60, AY), `加速並維持約 ${boat.vAccelKn} 節`); cp(i6, a6e, '經過搜救球：考官說「科目完成」');
+  i6.done = pose(a6e, H(90)); i6.doneText = '船身經過搜救球正橫';
+
+  // 7 人員收救
+  const i7 = item(7, '口訣');
+  seg(i7, 'fwd', posesFromPath(line(a6e, P(C.uturnX, AY), 10), 'fwd'), 20);
+  const uC = P(C.uturnX, AY + C.uturnR);
+  const ut = arcTurn(uC, C.uturnR, H(90), -m * 180); seg(i7, 'fwd', ut, 18);
+  const M = P(C.mobX, AY + C.mobOffset), hA = H(240);
+  const stopC = sub(add(M, mul(fv(hA), L / 3)), mul(sv(hA), B / 2 + 1));
+  const Uend = [ut[ut.length - 1].x, ut[ut.length - 1].y];
+  const Q = sub(stopC, mul(fv(hA), 15));
+  seg(i7, 'fwd', posesFromPath(catmull([Uend, add(Uend, mul(fv(H(270)), 8)), Q, stopC], 10), 'fwd'), 7);
+  cp(i7, P(C.mobX + 12, AY), '自己記得減速，回 18 節'); cp(i7, P(C.uturnX + C.uturnR, AY + C.uturnR), `18 節${awayDir}迴轉`);
+  cp(i7, Uend, '喊「人員收救」'); cp(i7, Q, '頂流慢速接近，球放右舷');
+  cp(i7, sub(stopC, mul(fv(hA), 4)), '球到右舷中段：倒車煞停、空檔'); cp(i7, M, '右舷船尾人員用 1.5 m 竿子碰球');
+  i7.done = pose(stopC, hA); i7.doneText = '竿子碰到球（船停、空檔）';
+
+  // 8 靠岸（先在搜救球後方待命，等考官「科目靠岸」）
+  const i8 = item(8, '口訣');
+  const hD = H(225), bowA = sub(pole, mul(fv(hD), 5.66)), cA = sub(bowA, mul(fv(hD), L2)), lS = sub(cA, mul(fv(hD), 18));
+  const dhD = -m * 45, rr = 10, sgn = dhD > 0 ? -1 : 1, h0 = H(270);
+  const cc = sub(lS, mul(sv(hD), sgn * rr)), aStart = add(cc, mul(sv(h0), sgn * rr)), laneY = aStart[1];
+  const Wt = sub(sub(M, mul(fv(hA), 10)), mul(sv(hA), B / 2 + 1));
+  seg(i8, 'rev', posesFromPath(line(stopC, Wt, 8), 'rev'), 3);
+  seg(i8, 'hold', [pose(Wt, hA), pose(Wt, hA)], 3.2);
+  seg(i8, 'fwd', posesFromPath(catmull([Wt, P(172, 72), P(125, 47), P(80, laneY), P(40, laneY), aStart], 10), 'fwd'), 16);
+  seg(i8, 'fwd', arcTurn(cc, rr, h0, dhD), 6);
+  seg(i8, 'fwd', posesFromPath(line(lS, cA, 10), 'fwd'), 4);
+  const bl = [];
+  for (let k = 0; k <= 16; k++) { const t = k / 16, e = t * t * (3 - 2 * t); bl.push({ x: cA[0] + (berthC[0] - cA[0]) * e, y: cA[1] + (berthC[1] - cA[1]) * e, h: norm(hD + (hB - hD) * e) }); }
+  seg(i8, 'blend', bl);
+  const bow10 = sub(pole, mul(fv(hD), 14.14)), c10 = sub(bow10, mul(fv(hD), L2));
+  cp(i8, add(stopC, mul(fv(hA), -6)), '科目完成後，倒退到搜救球後方待命');
+  cp(i8, Wt, '自己控船、頂流保持位置；考官說「科目靠岸」才開始靠岸');
+  cp(i8, lS, '45 度進岸，對準目標桿子'); cp(i8, c10, '船頭距碼頭 10 公尺：D 檔（減速）');
+  cp(i8, cA, `3–5 公尺：離岸舵（${offDir}）`);
+  cp(i8, [bl[8].x, bl[8].y], `船頭轉動時：空檔 → 向岸舵（${shoreDir}）→ R 檔煞停 → 空檔`);
+  cp(i8, berthC, '停好後回正舵');
+  i8.done = berth; i8.doneText = '靠妥、空檔、舵回正';
+
+  const i9 = item(9, '草稿');
+  seg(i9, 'hold', [berth, berth]);
+  cp(i9, berthC, '空檔'); cp(i9, berthC, '繫纜'); cp(i9, berthC, '熄火、報告結束');
+  i9.done = berth; i9.doneText = '報告結束';
+
+  for (const it of items) {
+    let total = 0, rev = 0;
+    for (const s of it.segs) for (let i = 1; i < s.poses.length; i++) { const d = dist(s.poses[i], s.poses[i - 1]); total += d; if (s.mode === 'rev') rev += d; }
+    it.len = total; it.rev = rev;
+  }
+
+  return {
+    tide, m, items, turnR, awayDir, shoreDir, offDir,
+    obj: {
+      pole, berth, berthC, revY, laneY, back, revEnd, M, uC, waitP: Wt,
+      buoys: C.buoysS.map((b) => ({ p: P(b.x, b.y), red: b.red, r: C.buoyRadius })),
+      mobR: C.mobRadius,
+      dock: { x0: Math.min(m * C.dock.x0, m * C.dock.x1), x1: Math.max(m * C.dock.x0, m * C.dock.x1), width: C.dock.width },
+      bankNearY: C.bankNearY, bankFarY: C.bankFarY, E1: [E1.x, E1.y], accelY: AY,
+    },
+  };
+}
+
+/** 各科目的起點姿態（給「從某科開始」使用） */
+export function itemStartPose(route, id) {
+  const it = route.items[id];
+  return { ...it.segs[0].poses[0] };
+}

@@ -1,0 +1,131 @@
+// 船體 3 自由度（縱移 u、橫移 v、平擺 r）操船模型。
+// 本體座標：u 向前、v 向右舷、r 順時針（右轉）為正。速度為「對水」速度，位置積分時再加上水流。
+// 舷外機以推力向量轉向：方向盤右轉 → 推力把船尾推向左舷 → 船頭右轉；倒車時船尾跟著舵走。
+
+import { KN, D2R, R2D, fv, sv, norm, clamp } from '../util/math.js';
+
+const RHO = 1025, RHO_AIR = 1.225;
+
+/** 可調參數（數值由 tests/tune 校正，見 tests/physics.test.js 的目標值） */
+export const TUNING = {
+  propEff: 0.55,      // 馬力轉推力效率
+  linDragK: 4.0,      // 線性縱向阻力 = linDragK × 二次阻力係數（m/s）
+  thrustLin: 0.12,    // 推力曲線的線性成分（讓怠速仍有約 2～3 節）
+  revDragK: 3.0,      // 倒車時縱向阻力倍數（船尾頂水）
+  revThrustEff: 0.6,  // 倒車推力效率
+  xp: -0.45,          // 舷外機位置（船長比例，負＝船尾）
+  luArea: 0.02, luCLa: 2.5, // 機腳（下齒輪箱）舵力
+  swayLinK: 1.5, swayQuadK: 1.0,
+  yawA: 0.012, yawB: 0.015, yawU0: 0.3, yawRRK: 0.5,
+  addedMassU: 1.08, addedMassV: 1.6, addedIz: 1.4,
+  windCx: 0.6, windCy: 0.9,
+};
+
+/** 由 boats.json 的參數推出水動力係數 */
+export function prepareBoat(boat, T = TUNING) {
+  const vMax = boat.vMaxKn * KN;
+  const power = boat.hp * 745.7 * T.propEff;
+  const b = power / vMax / (vMax * vMax);
+  const a = T.linDragK * b;
+  const airX = 0.5 * RHO_AIR * T.windCx * boat.windFrontArea;
+  const tMax = (b + airX) * vMax * vMax + a * vMax;
+  const m = boat.mass, L = boat.L;
+  return {
+    ...boat,
+    hydro: {
+      a, b, tMax,
+      mx: m * T.addedMassU,
+      my: m * T.addedMassV,
+      iz: m * (0.25 * L) ** 2 * T.addedIz,
+      xp: T.xp * L,
+      lu: 0.5 * RHO * T.luArea * T.luCLa,
+      yvLin: 0.5 * RHO * L * boat.draft * T.swayLinK,
+      yvQuad: 0.5 * RHO * L * boat.draft * T.swayQuadK,
+      nA: T.yawA * m * L, nB: T.yawB * m * L, nU0: T.yawU0,
+      nRR: 0.5 * RHO * boat.draft * T.yawRRK * L ** 4 / 32,
+      deltaMax: boat.deltaMaxDeg * D2R,
+    },
+  };
+}
+
+export function createVessel(pose) {
+  return { x: pose.x, y: pose.y, h: pose.h, u: 0, v: 0, r: 0 };
+}
+
+/** 推力（N）：前進為正、倒車為負、空檔為 0 */
+export function thrustOf(boat, engine) {
+  if (engine.gear === 'N') return 0;
+  const q = engine.rpm / boat.maxRpm, k = TUNING.thrustLin;
+  const t = boat.hydro.tMax * ((1 - k) * q * q + k * q);
+  return engine.gear === 'D' ? t : -t * TUNING.revThrustEff;
+}
+
+/**
+ * 計算本體座標的力與力矩。
+ * @returns {{X:number,Y:number,N:number,thrust:number}}
+ */
+export function forces(boat, s, engine, rudderRad, windWorld, currentWorld) {
+  const h = boat.hydro, T = TUNING;
+  const u = s.u, v = s.v, r = s.r;
+  let X = 0, Y = 0, N = 0;
+
+  // 推力向量
+  const thrust = thrustOf(boat, engine);
+  X += thrust * Math.cos(rudderRad);
+  const yT = -thrust * Math.sin(rudderRad);
+  Y += yT; N += h.xp * yT;
+
+  // 機腳舵力（空檔滑行時仍有少量舵效）
+  const yLU = -h.lu * rudderRad * u * Math.abs(u);
+  Y += yLU; N += h.xp * yLU;
+
+  // 倒車偏尾（右旋槳倒車時船尾偏左舷）
+  if (thrust < 0) { const yPW = -boat.propWalk * Math.abs(thrust); Y += yPW; N += h.xp * yPW; }
+
+  // 船體阻力
+  X -= u >= 0 ? (h.a * u + h.b * u * u) : (h.a * 2 * u - h.b * T.revDragK * u * u);
+  Y -= h.yvLin * (Math.abs(u) + 0.5) * v + h.yvQuad * v * Math.abs(v);
+  N -= (h.nA * (Math.abs(u) + h.nU0) + h.nB * u * u) * r + h.nRR * r * Math.abs(r);
+
+  // 風：相對於船的視風（對地）
+  const f = fv(s.h), st = sv(s.h);
+  const vgx = u * f[0] + v * st[0] + currentWorld[0];
+  const vgy = u * f[1] + v * st[1] + currentWorld[1];
+  const ax = windWorld[0] - vgx, ay = windWorld[1] - vgy;
+  const aF = ax * f[0] + ay * f[1], aS = ax * st[0] + ay * st[1];
+  const aMag = Math.hypot(ax, ay);
+  const wX = 0.5 * RHO_AIR * T.windCx * boat.windFrontArea * aF * aMag;
+  const wY = 0.5 * RHO_AIR * T.windCy * boat.windLatArea * aS * aMag;
+  X += wX; Y += wY; N += boat.windCE * boat.L * wY;
+
+  return { X, Y, N, thrust };
+}
+
+/** 積分一步（半隱式 Euler） */
+export function integrate(boat, s, F, dt, currentWorld) {
+  const h = boat.hydro;
+  const du = F.X / h.mx + s.v * s.r;
+  const dv = F.Y / h.my - s.u * s.r;
+  const dr = F.N / h.iz;
+  s.u += du * dt;
+  s.v += dv * dt;
+  s.r += dr * dt;
+  s.h = norm(s.h + s.r * R2D * dt);
+  const f = fv(s.h), st = sv(s.h);
+  s.x += (s.u * f[0] + s.v * st[0] + currentWorld[0]) * dt;
+  s.y += (s.u * f[1] + s.v * st[1] + currentWorld[1]) * dt;
+}
+
+/** 對地速度向量 */
+export function groundVelocity(s, currentWorld) {
+  const f = fv(s.h), st = sv(s.h);
+  return [s.u * f[0] + s.v * st[0] + currentWorld[0], s.u * f[1] + s.v * st[1] + currentWorld[1]];
+}
+
+/** 船體外形點（本體座標：前、右舷），供碰撞與繪圖 */
+export function hullPoints(boat) {
+  const L2 = boat.L / 2, B2 = boat.B / 2, sh = L2 - boat.B * 0.9;
+  return [[L2, 0], [sh, B2], [0, B2], [-L2, B2], [-L2, -B2], [0, -B2], [sh, -B2]];
+}
+
+export const rudderFromWheel = (boat, wheelTurns) => clamp(wheelTurns / boat.wheelTurns, -1, 1) * boat.hydro.deltaMax;
