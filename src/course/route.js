@@ -193,6 +193,7 @@ export function buildRoute(tide, boat, C) {
       turn1H: a4[a4.length - 1].h, turn2H: a5[a5.length - 1].h, accelH: H(90),
       // 最高大樓：直線倒車回頭對準、直線加速向前對準，取航道延長方向上的那一棟
       tower: (() => { const L = C.landmarks || {}; const t = m === 1 ? L.towerDown : L.towerUp; return t ? [t.x, t.y] : [m * 2400, 20]; })(),
+      frames: (C.yellowFrames || []).map((f) => ({ x: m * f.x, kind: f.kind })), gangwayX: m * (C.gangwayX ?? 0),
       obstacles: (C.mooredBoats || []).map((b) => ({ x0: Math.min(m * (b.x - b.len / 2), m * (b.x + b.len / 2)), x1: Math.max(m * (b.x - b.len / 2), m * (b.x + b.len / 2)), y0: 0, y1: 0.3 + b.beam, beam: b.beam, len: b.len, cx: m * b.x })),
     },
   };

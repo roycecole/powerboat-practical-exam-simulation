@@ -58,7 +58,7 @@ async function main() {
   let scene = null;
   try {
     const { createScene3D } = await import('./render/scene3d.js');
-    scene = createScene3D($('view3d'));
+    scene = createScene3D($('view3d'), course);
     attachLook($('view3d'), scene);
   } catch (err) {
     console.error(err);
@@ -321,7 +321,7 @@ async function main() {
   requestAnimationFrame(frame);
   // 除錯：網址加 ?debug 可以從主控台逐格推進（背景分頁 requestAnimationFrame 會停）
   if (new URLSearchParams(location.search).has('debug')) {
-    window.__app = { sim, settings, run(sec, fps = 30) { for (let i = 0; i < sec * fps; i++) tick(last + 1000 / fps); } };
+    window.__app = { sim, settings, scene, setView, run(sec, fps = 30) { for (let i = 0; i < sec * fps; i++) tick(last + 1000 / fps); } };
   }
 }
 

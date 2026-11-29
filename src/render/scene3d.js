@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { buildBoat } from './boatModel.js';
+import { buildEnvironment, buildDock, buildBuoy } from './environment3d.js';
 import { D2R, KN, clamp } from '../util/math.js';
 
 const V = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
@@ -33,32 +34,27 @@ function waterNormal(size = 256) {
   return tex;
 }
 
-function bankMesh(points, mat) {
-  // points：[場地 y, 高度]；沿 x 方向擠出 6000 m
-  const s = new THREE.Shape();
-  points.forEach(([y, h], i) => (i ? s.lineTo(y, h) : s.moveTo(y, h)));
-  const geo = new THREE.ExtrudeGeometry(s, { depth: 6000, bevelEnabled: false });
-  const m = new THREE.Mesh(geo, mat);
-  m.rotation.y = Math.PI / 2; // shape (u=場地 y, v=高度, d) → (d, v, −u)
-  m.position.x = -3000;
-  return m;
-}
-
-export function createScene3D(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+/**
+ * @param {HTMLCanvasElement} canvas
+ * @param {object} course  data/course.json（地標位置）
+ */
+export function createScene3D(canvas, course) {
+  // 對數深度緩衝：近處座艙 5 cm、遠處山 7 km 同時不會深度打架（破圖）
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
   const skyTop = new THREE.Color('#6fa3d8'), skyHorizon = new THREE.Color('#d9e8f2');
   scene.background = skyHorizon;
-  scene.fog = new THREE.Fog(skyHorizon, 400, 3200);
+  scene.fog = new THREE.Fog(skyHorizon, 700, 5200);
 
   // 天空
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(5000, 32, 16), new THREE.ShaderMaterial({
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { top: { value: skyTop }, bottom: { value: skyHorizon } },
     vertexShader: 'varying float vH; void main(){ vH = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying float vH; void main(){ float t = clamp(vH*2.2, 0.0, 1.0); gl_FragColor = vec4(mix(bottom, top, t), 1.0); }',
   }));
+  sky.material.depthTest = false; sky.renderOrder = -2;
   scene.add(sky);
 
   // 光：白天晴天，太陽在南方偏高
@@ -69,86 +65,14 @@ export function createScene3D(canvas) {
 
   // 水面
   const nTex = waterNormal();
-  nTex.repeat.set(300, 90);
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(6000, 1800), new THREE.MeshStandardMaterial({ color: '#4f7a84', roughness: 0.22, metalness: 0.05, normalMap: nTex, normalScale: new THREE.Vector2(0.55, 0.55) }));
+  nTex.repeat.set(220, 30);
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(4400, 600), new THREE.MeshStandardMaterial({ color: '#4a737d', roughness: 0.22, metalness: 0.05, normalMap: nTex, normalScale: new THREE.Vector2(0.55, 0.55) }));
   water.rotation.x = -Math.PI / 2;
   water.position.set(0, 0, -70);
+  water.renderOrder = -1;
   scene.add(water);
 
-  const grass = std('#7fa36a'), concrete = std('#a7a69c'), road = std('#8e939a');
-  // 北岸（碼頭側）：護坡 + 草皮
-  scene.add(bankMesh([[-4.5, -1], [-4.5, 0.2], [-11, 4.5], [-11, -1]], concrete));
-  scene.add(bankMesh([[-11, -1], [-11, 4.5], [-600, 4.5], [-600, -1]], grass));
-  // 南岸：護坡 + 草皮堤防
-  scene.add(bankMesh([[146, -1], [146, 0.2], [153, 4.8], [153, -1]], concrete));
-  scene.add(bankMesh([[153, -1], [153, 4.8], [700, 4.8], [700, -1]], grass));
-
-  const r = rng(42);
-  const dummy = new THREE.Object3D();
-  // 南岸堤頂橘色護欄
-  {
-    const n = 400, inst = new THREE.InstancedMesh(new THREE.ConeGeometry(0.28, 0.7, 4), std('#f08a2c'), n);
-    for (let i = 0; i < n; i++) { dummy.position.copy(V(-600 + i * 3, 156, 5.15)); dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); inst.setMatrixAt(i, dummy.matrix); }
-    scene.add(inst);
-  }
-  // 南岸高架道路
-  scene.add(at(new THREE.Mesh(new THREE.BoxGeometry(6000, 1.6, 22), road), V(0, 235, 14)));
-  {
-    const n = 200, inst = new THREE.InstancedMesh(new THREE.BoxGeometry(2, 10, 2), road, n);
-    for (let i = 0; i < n; i++) { dummy.position.copy(V(-3000 + i * 30, 235, 9)); dummy.updateMatrix(); inst.setMatrixAt(i, dummy.matrix); }
-    scene.add(inst);
-  }
-  // 樹
-  {
-    const n = 260, inst = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), std('#4f7d45'), n);
-    for (let i = 0; i < n; i++) {
-      const north = i % 2 === 0;
-      const y = north ? -25 - r() * 50 : 165 + r() * 50;
-      const s = 2.5 + r() * 2.5;
-      dummy.position.copy(V(-1200 + r() * 2400, y, (north ? 4.5 : 4.8) + s * 0.8)); dummy.scale.set(s, s * 1.1, s); dummy.updateMatrix(); inst.setMatrixAt(i, dummy.matrix);
-    }
-    scene.add(inst);
-  }
-  // 建築群
-  const buildings = (count, yMin, yMax, hMin, hMax, palette, seed) => {
-    const rr = rng(seed), inst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), std('#ffffff'), count);
-    const col = new THREE.Color();
-    for (let i = 0; i < count; i++) {
-      const w = 18 + rr() * 22, d = 18 + rr() * 22, h = hMin + rr() * (hMax - hMin);
-      dummy.position.copy(V(-1800 + rr() * 3600, yMin + rr() * (yMax - yMin), h / 2)); dummy.scale.set(w, h, d); dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
-      inst.setMatrixAt(i, dummy.matrix); inst.setColorAt(i, col.set(palette[Math.floor(rr() * palette.length)]));
-    }
-    scene.add(inst);
-  };
-  buildings(90, -110, -500, 25, 95, ['#d9cbb4', '#c7b9a6', '#e2dccf', '#b8a48d', '#cfc7bd'], 7);
-  buildings(70, 300, 800, 20, 70, ['#cfd3d6', '#bfc6cc', '#d7d1c4', '#aab3ba'], 9);
-
-  // 地標
-  const landmark = new THREE.Group();
-  // 大直橋（下游）：橋面 + 白色單拱 + 紅色鋼索
-  const bx = 800;
-  landmark.add(at(new THREE.Mesh(new THREE.BoxGeometry(20, 1.4, 270), road), V(bx, 75, 10)));
-  const archPts = [];
-  for (let i = 0; i <= 24; i++) { const t = i / 24; archPts.push(V(bx + 6 * Math.sin(t * Math.PI), -20 + t * 190, 10 + 70 * Math.sin(t * Math.PI))); }
-  const archCurve = new THREE.CatmullRomCurve3(archPts);
-  landmark.add(new THREE.Mesh(new THREE.TubeGeometry(archCurve, 40, 1.4, 8), std('#f4f4f2')));
-  const cablePts = [];
-  for (let i = 1; i < 12; i++) { const t = i / 12, p = archCurve.getPoint(t); cablePts.push(p, new THREE.Vector3(bx, 10.7, p.z)); }
-  landmark.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(cablePts), new THREE.LineBasicMaterial({ color: '#c8333a' })));
-  // 下游細長高樓（推定為最高大樓）
-  landmark.add(at(new THREE.Mesh(new THREE.BoxGeometry(26, 170, 26), std('#8d9aa3')), V(1300, 240, 85)));
-  // 圓山大飯店（劍潭山）
-  const hill = new THREE.Mesh(new THREE.ConeGeometry(260, 95, 24), std('#557a48'));
-  hill.position.copy(V(2300, -420, 47)); landmark.add(hill);
-  const hotel = new THREE.Mesh(new THREE.BoxGeometry(130, 40, 45), std('#b8362a'));
-  hotel.position.copy(V(2300, -420, 112)); landmark.add(hotel);
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(80, 22, 4), std('#c9a23a'));
-  roof.position.copy(V(2300, -420, 143)); roof.rotation.y = Math.PI / 4; roof.scale.set(1.3, 1, 0.55); landmark.add(roof);
-  // 上游：麥帥橋與高樓
-  landmark.add(at(new THREE.Mesh(new THREE.BoxGeometry(22, 1.6, 300), road), V(-1100, 75, 12)));
-  for (let i = 0; i < 6; i++) landmark.add(at(new THREE.Mesh(new THREE.BoxGeometry(3, 12, 3), road), V(-1100, -40 + i * 45, 6)));
-  landmark.add(at(new THREE.Mesh(new THREE.BoxGeometry(30, 150, 30), std('#9aa6ae')), V(-1600, 60, 75)));
-  scene.add(landmark);
+  buildEnvironment(scene, course);
 
   // 碼頭與浮球（依路線資料建立，換潮汐時重建）
   let courseGroup = null;
@@ -156,29 +80,13 @@ export function createScene3D(canvas) {
     if (courseGroup) scene.remove(courseGroup);
     courseGroup = new THREE.Group();
     const o = route.obj;
-    const dl = o.dock.x1 - o.dock.x0;
-    courseGroup.add(at(new THREE.Mesh(new THREE.BoxGeometry(dl, 0.6, o.dock.width), std('#6e5140')), V((o.dock.x0 + o.dock.x1) / 2, -o.dock.width / 2, 0.25)));
-    courseGroup.add(at(new THREE.Mesh(new THREE.BoxGeometry(2, 0.3, 4.5), std('#8b8f93')), V(o.dock.x0 + dl * 0.4, -5.2, 1.8)));
-    const piles = [];
-    for (let x = o.dock.x0 + 5; x <= o.dock.x1; x += 15) piles.push(x);
-    const pileInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.28, 0.28, 6, 12), std('#e0b200'), piles.length);
-    piles.forEach((x, i) => { dummy.position.copy(V(x, -2.4, 2)); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); pileInst.setMatrixAt(i, dummy.matrix); });
-    courseGroup.add(pileInst);
-    const bolls = [];
-    for (let x = o.dock.x0 + 2; x <= o.dock.x1; x += 6) bolls.push(x);
-    const bInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.15, 0.3, 8), std('#2f6fb3'), bolls.length);
-    bolls.forEach((x, i) => { dummy.position.copy(V(x, -0.5, 0.7)); dummy.updateMatrix(); bInst.setMatrixAt(i, dummy.matrix); });
-    courseGroup.add(bInst);
-    // 目標桿子：白桿紅頂
-    courseGroup.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 8), std('#f4f4f2')), V(o.pole[0], o.pole[1] - 0.3, 1.8)));
-    courseGroup.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), std('#cf3a2b')), V(o.pole[0], o.pole[1] - 0.3, 3.15)));
-    // 浮球
+    courseGroup.add(buildDock(o, course));
     buoyMeshes = [];
     for (const b of o.buoys) {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(Math.max(b.r, 0.3), 16, 12), std(b.red ? '#e2402f' : '#f4efe6', { roughness: 0.5 }));
+      const m = buildBuoy(Math.max(b.r, 0.3), b.red ? '#e2402f' : '#f4efe6');
       m.position.copy(V(b.p[0], b.p[1], 0.05)); courseGroup.add(m); buoyMeshes.push(m);
     }
-    const mob = new THREE.Mesh(new THREE.SphereGeometry(Math.max(o.mobR, 0.25), 16, 12), std('#f07a35', { roughness: 0.5 }));
+    const mob = buildBuoy(Math.max(o.mobR, 0.25), '#f07a35');
     mob.position.copy(V(o.M[0], o.M[1], 0.05)); courseGroup.add(mob); buoyMeshes.push(mob);
     scene.add(courseGroup);
   }
@@ -194,7 +102,7 @@ export function createScene3D(canvas) {
     boatParts.group.add(camera);
   }
 
-  const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 8000);
+  const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 16000);
   camera.rotation.order = 'YXZ';
   const look = { view: 'front', yaw: 0, pitch: -0.17, yawOffset: 0, pitchOffset: 0 };
   const VIEW_YAW = { front: 0, left: Math.PI / 2, right: -Math.PI / 2, back: Math.PI, chase: 0 };
