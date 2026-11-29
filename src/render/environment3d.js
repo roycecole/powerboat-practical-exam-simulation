@@ -88,15 +88,19 @@ export function buildEnvironment(scene, course) {
   scene.add(profile([[walkY - 60, -1.5], [walkY - 60, 7.5], [-900, 7.5], [-900, -1.5]], X0, X1, std('#9ea39a')));
   // 藍灰色短柱（每 3 m）與繩索
   {
-    const n = Math.floor((X1 - X0) / 3);
+    // 碼頭這一段改用黃色參考柱（依潮汐由 buildDock 擺），這裡跳過
+    const skip = (course.refPosts?.toX ?? 95) + 3;
+    const xs = [];
+    for (let x = X0; x <= X1; x += 3) if (Math.abs(x) > skip) xs.push(x);
+    const n = xs.length;
     const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.38, 0.9, 0.38), std('#7f9ab0'), n);
     const caps = new THREE.InstancedMesh(new THREE.BoxGeometry(0.44, 0.08, 0.44), std('#4f6275'), n);
     const rope = [];
     for (let i = 0; i < n; i++) {
-      const x = X0 + i * 3;
+      const x = xs[i];
       dummy.position.copy(V(x, walkY - 0.4, walkH + 0.45)); dummy.updateMatrix(); posts.setMatrixAt(i, dummy.matrix);
       dummy.position.copy(V(x, walkY - 0.4, walkH + 0.94)); dummy.updateMatrix(); caps.setMatrixAt(i, dummy.matrix);
-      if (i < n - 1) for (let k = 0; k < 4; k++) { const a = k / 4, b = (k + 1) / 4; rope.push(V(x + 3 * a, walkY - 0.4, walkH + 0.7 - 0.18 * Math.sin(Math.PI * a)), V(x + 3 * b, walkY - 0.4, walkH + 0.7 - 0.18 * Math.sin(Math.PI * b))); }
+      if (i < n - 1 && xs[i + 1] - x < 3.5) for (let k = 0; k < 4; k++) { const a = k / 4, b = (k + 1) / 4; rope.push(V(x + 3 * a, walkY - 0.4, walkH + 0.7 - 0.18 * Math.sin(Math.PI * a)), V(x + 3 * b, walkY - 0.4, walkH + 0.7 - 0.18 * Math.sin(Math.PI * b))); }
     }
     scene.add(posts, caps);
     scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(rope), new THREE.LineBasicMaterial({ color: '#3b3b38' })));
@@ -398,9 +402,22 @@ export function buildDock(o, course) {
     boat.rotation.y = (cx > 0 ? Math.PI : 0);
     grp.add(boat);
   }
-  // 目標桿子：白桿紅頂
-  grp.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 8), std('#f4f4f2')), V(o.pole[0], o.pole[1] - 0.3, 1.8)));
-  grp.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 8), std('#cf3a2b')), V(o.pole[0], o.pole[1] - 0.3, 3.15)));
+  // 岸上黃色參考柱（考試對準用），柱間白色繩索
+  if (o.refPosts?.length) {
+    const top = 3.5; // 步道高度（與 buildEnvironment 的階梯護岸一致）
+    const yellowPost = std('#f2c318', { roughness: 0.5 });
+    const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, 1.5, 0.55), yellowPost, o.refPosts.length);
+    const caps = new THREE.InstancedMesh(new THREE.BoxGeometry(0.62, 0.1, 0.62), std('#2b2f33'), o.refPosts.length);
+    const rope = [];
+    o.refPosts.forEach((p, i) => {
+      dummy.position.copy(V(p[0], p[1], top + 0.75)); dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); inst.setMatrixAt(i, dummy.matrix);
+      dummy.position.copy(V(p[0], p[1], top + 1.55)); dummy.updateMatrix(); caps.setMatrixAt(i, dummy.matrix);
+      const q = o.refPosts[i + 1];
+      if (q) for (let k = 0; k < 6; k++) { const a = k / 6, b = (k + 1) / 6; rope.push(V(p[0] + (q[0] - p[0]) * a, p[1], top + 1.15 - 0.35 * Math.sin(Math.PI * a)), V(p[0] + (q[0] - p[0]) * b, p[1], top + 1.15 - 0.35 * Math.sin(Math.PI * b))); }
+    });
+    grp.add(inst, caps);
+    grp.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(rope), new THREE.LineBasicMaterial({ color: '#f4f4ee' })));
+  }
   return grp;
 }
 

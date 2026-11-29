@@ -161,7 +161,18 @@ const HANDLERS = {
 
   // 6 直線加速
   6(ap, w, ex, M) {
-    const pts = (ap.v.pts ||= segPts(w.route, 6));
+    const pts = (ap.v.pts ||= segPts(w.route, 6)), v = ap.v;
+    if (ap.ph === 'start') phase(ap, 'align');
+    if (ap.ph === 'align') {
+      // 先慢速把船頭對準最高大樓，穩住 1 秒才加速
+      const err = angleDiff(w.vessel.h, bearing(M.bow, w.route.obj.tower));
+      go(ap, 'D', 1100);
+      steer(w, clamp(err / 6 - 0.3 * w.vessel.r * R2D, -3, 3));
+      const steady = Math.abs(err) <= 2.5 && Math.abs(w.vessel.r * R2D) < 1.5 && ex.cur.stepIdx >= 1;
+      v.steadyT = steady ? (v.steadyT || 0) + 1 / 120 : 0;
+      if (v.steadyT >= 1.0) { phase(ap, 'go'); ap.idx = nearest(pts, M.pos, 0); }
+      return;
+    }
     go(ap, 'D', rpmForSpeed(w.boat, w.boat.vAccelKn + 1.2));
     follow(ap, w, pts, { look: Math.max(25, M.sog * 3) });
   },
@@ -298,7 +309,7 @@ const HANDLERS = {
       else g = M.sog > 1.3 && hErr < 8 ? 'N' : 'D';
       if (g !== v.g && ap.t >= (v.gUntil || 0)) { v.g = g; v.gUntil = ap.t + 1.2; }
       go(ap, v.g, v.g === 'R' ? 1300 : 0);
-      if (M.dockDist <= 4.0) { phase(ap, 'off'); v.h0 = w.vessel.h; }
+      if (M.dockDist <= (w.boatKey === 's168' ? 3.5 : 4.0)) { phase(ap, 'off'); v.h0 = w.vessel.h; }
     } else if (ap.ph === 'off') {
       // 離岸舵：D 怠速推一下，船頭轉向與碼頭平行
       go(ap, ap.t - ap.tPh > 0.8 && ap.t - ap.tPh < 2.8 ? 'D' : 'N', b.idleRpm + 230); steer(w, off * 3);
@@ -308,20 +319,38 @@ const HANDLERS = {
       // 船尾在外（船頭朝碼頭）：向岸舵把船尾拉進；船頭已經朝外：改離岸舵，避免越拉越歪
       const bowOut = angleDiff(o.hB, w.vessel.h) * shore < 0;
       go(ap, 'R', v.settling ? 1000 : 1500);
-      steer(w, M.dockAngle > 6 && !bowOut ? shore * 3 : 0);
-      if (ap.t - ap.tPh > 1.5 && M.sog < 0.1) { v.settling = true; phase(ap, 'final'); }
+      // 船頭往外甩的角速度（度/秒，負＝往外）：提早回舵，甩太快就反打一點止住
+      const outRate = w.vessel.r * R2D * shore;
+      if (!bowOut && M.dockAngle > 6 + 1.5 * Math.max(0, -outRate)) steer(w, shore * 3);
+      else if (outRate < -1.5) steer(w, off * 2);
+      else steer(w, 0);
+      // 往前的速度沒了就放空檔（不要一直倒車，頂流會把船往後帶走）
+      const fB = fv(o.hB), fwdV = M.vg[0] * fB[0] + M.vg[1] * fB[1];
+      if (ap.t - ap.tPh > 1.5 && (M.sog < 0.1 || fwdV < -0.15)) { v.settling = true; phase(ap, 'final'); }
       if (ap.t - ap.tPh > 10) phase(ap, 'final');
     } else if (ap.ph === 'final') {
       go(ap, 'N'); steer(w, 0);
-      if (ap.t - ap.tPh > 3) {
-        if (M.dockDist > 1.3 && M.dockDist < 8) phase(ap, 'creep');
+      // 被風吹離碼頭太遠：繞回去重新 45° 進岸
+      if (M.dockDist > 6 || !Number.isFinite(M.dockDist)) { v.g = null; v.settling = false; phase(ap, 'redo'); return; }
+      if (ap.t - ap.tPh > 0.8) {
+        if (M.dockDist > 1.5 && M.dockDist < 8) phase(ap, 'creep');
         else if (M.dockAngle > 12) phase(ap, 'square');
       }
+    } else if (ap.ph === 'redo') {
+      // 先倒退離開碼頭一點，再走一般的進岸流程
+      go(ap, 'R', 0); steer(w, 0);
+      if (ap.t - ap.tPh > 4) phase(ap, 'transit');
     } else if (ap.ph === 'creep') {
       // 平行但離碼頭太遠：D 怠速＋向岸舵讓船頭斜向碼頭，再倒車＋向岸舵把船尾拉進來
-      go(ap, 'D', 0); steer(w, shore * 2.5);
+      // 怠速舵效抵不過風時補一點油（仍在「10 m 內加油」上限以下）
+      go(ap, M.sog > 0.45 ? 'N' : 'D', b.idleRpm + 240); steer(w, shore * 3); // 不要越走越快
       const bowIn = angleDiff(o.hB, w.vessel.h) * shore > 0;
-      if ((bowIn && M.dockAngle >= 14) || ap.t - ap.tPh > 4 || M.dockDist <= 0.6) phase(ap, 'brake');
+      if ((bowIn && M.dockAngle >= 14) || ap.t - ap.tPh > 8 || M.dockDist <= 0.6) phase(ap, 'pull');
+    } else if (ap.ph === 'pull') {
+      // 倒車＋向岸舵：船尾被拉向碼頭，船身擺平就空檔
+      const fB = fv(o.hB), fwdV = M.vg[0] * fB[0] + M.vg[1] * fB[1];
+      go(ap, 'R', 0); steer(w, shore * 3);
+      if (M.dockAngle <= 5 || fwdV < -0.45 || ap.t - ap.tPh > 7) phase(ap, 'final');
     } else if (ap.ph === 'square') {
       // 船身沒擺平：船尾在外 → 倒車＋向岸舵把船尾拉進來；船頭在外 → D 怠速＋向岸舵把船頭帶進來
       const bowOut = angleDiff(o.hB, w.vessel.h) * shore < 0;

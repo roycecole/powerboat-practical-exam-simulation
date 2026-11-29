@@ -79,7 +79,12 @@ export function createMap(canvas) {
     for (let x = obj.dock.x0 + 5; x <= obj.dock.x1; x += 15) poly([[x - 0.7, -3.1], [x + 0.7, -3.1], [x + 0.7, -1.7], [x - 0.7, -1.7]], colors.pile);
     const dot = (x, y, r, fill, stroke, lw = 1) => { const q = T(x, y); ctx.beginPath(); ctx.arc(q[0], q[1], r, 0, Math.PI * 2); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); } };
     for (let x = obj.dock.x0 + 2; x <= obj.dock.x1; x += 6) dot(x, -0.5, Math.max(1, 0.35 * k), colors.accent);
-    poly([[obj.pole[0] - 0.6, -0.6], [obj.pole[0] + 0.6, -0.6], [obj.pole[0] + 0.6, 0.6], [obj.pole[0] - 0.6, 0.6]], colors.ink);
+    // 岸上黃色參考柱（對準的那根畫大一點）＋ 45° 進岸對準線
+    for (const p of obj.refPosts || []) { const r = p === obj.aimPost || (p[0] === obj.aimPost?.[0]) ? 1.1 : 0.6; poly([[p[0] - r, p[1] - r], [p[0] + r, p[1] - r], [p[0] + r, p[1] + r], [p[0] - r, p[1] + r]], colors.pile); }
+    if (obj.aimPost && view.showRoute) {
+      const a = T(obj.lS[0], obj.lS[1]), b = T(obj.aimPost[0], obj.aimPost[1]);
+      ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = colors.pile; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.restore();
+    }
 
     // 水流箭頭
     const cur = world.last.current;

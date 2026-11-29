@@ -126,6 +126,9 @@ export const ITEMS = [
     update(c) {
       const v = c.it.v, target = c.boat.vAccelKn;
       v.maxKn = Math.max(v.maxKn, c.M.sogKn);
+      // 要先對準目標才加速：還沒完成「對準」這一步就把油門加上去
+      const aimIdx = c.it.steps.findIndex((s) => s.id === 'aim');
+      if (c.it.stepIdx <= aimIdx && c.gear === 'D' && c.rpm > c.boat.idleRpm + 1500) c.pen(2, '還沒對準目標就加速', 'aimfirst');
       if (c.M.sogKn >= target - 1.5) v.reached = true;
       if (v.reached && !v.passed && c.M.sogKn < target - 5) c.pen(3, '還沒經過搜救球就提早減速', 'early');
       if (v.reached && absErr(c.s.h, c.o.accelH) > 10) c.pen(2, '加速時航向偏差超過 10°', 'heading');
@@ -185,7 +188,7 @@ export const ITEMS = [
         if (c.M.bowDock <= 10 && c.gear === 'D' && c.rpm > c.boat.idleRpm + 250) c.pen(3, '距碼頭 10 m 內還在加油', 'throttle');
       }
     },
-    done: (c) => c.it.v.phase === 'dock' && c.M.dockDist <= 1.3 && c.M.dockAngle <= 12 && c.M.sog < 0.25 && c.gear === 'N'
+    done: (c) => c.it.v.phase === 'dock' && c.M.dockDist <= 1.5 && c.M.dockAngle <= 12 && c.M.sog < 0.25 && c.gear === 'N'
       && Math.abs(c.wheel) < 0.4 && Math.abs(c.s.x - c.o.berth.x) < 20,
   },
 

@@ -7,7 +7,7 @@ import { itemStartPose } from '../course/route.js';
 import { rng } from '../util/math.js';
 
 // 自動示範時每個科目的最長時間（秒），超過就修正到下一科起點，避免卡住
-export const DEMO_LIMIT = [20, 90, 150, 180, 90, 90, 120, 300, 330, 30];
+export const DEMO_LIMIT = [20, 90, 150, 180, 90, 90, 120, 300, 450, 30];
 
 export function createSim({ boats, course, mnemonics, boatKey = 'strategy', env = {}, mode = 'exam', startItem = 0, seed = 1 }) {
   const rand = rng(seed);
