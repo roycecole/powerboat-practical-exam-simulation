@@ -46,14 +46,6 @@
         <canvas id="view3d" aria-label="第一人稱駕駛畫面，拖曳可環視、雙擊回正"></canvas>
         <div id="aimLine" class="aimline" hidden></div>
         <div id="hitFrame" class="hitframe" aria-hidden="true"></div>
-        <section class="examcard" id="examCard" hidden aria-live="polite">
-          <div class="exhead"><b id="exTitle">—</b><span class="extime" id="exTimer">0:00</span><span id="exLost">0</span></div>
-          <div class="exdots" id="exDots" aria-hidden="true"></div>
-          <p class="exwait" id="exWait" hidden>在搜救球後方待命，等考官說「科目靠岸」</p>
-          <ol class="exsteps" id="exSteps"></ol>
-          <p class="exnote" id="exNote" hidden></p>
-          <small class="exsrc" id="exSrc"></small>
-        </section>
         <div class="captions" aria-live="assertive">
           <p class="cap examiner" id="capExaminer" hidden><span>考官</span><b></b></p>
           <p class="cap self" id="capSelf" hidden><span>喊話</span><b></b></p>
@@ -63,6 +55,14 @@
         <button type="button" class="vrexit" id="btnVrExit">離開 VR</button>
       </div>
 
+      <section class="examcard" id="examCard" hidden aria-live="polite">
+        <div class="exhead"><b id="exTitle">—</b><span class="extime" id="exTimer">0:00</span><span id="exLost">0</span></div>
+        <div class="exdots" id="exDots" aria-hidden="true"></div>
+        <p class="exwait" id="exWait" hidden>在搜救球後方待命，等考官說「科目靠岸」</p>
+        <ol class="exsteps" id="exSteps"></ol>
+        <p class="exnote" id="exNote" hidden></p>
+        <small class="exsrc" id="exSrc"></small>
+      </section>
       <div class="minimap" id="minimapBox">
         <canvas id="map" tabindex="0" aria-label="2D 空拍圖"></canvas>
         <button type="button" class="mapbtn" id="btnMapBig" aria-pressed="false">放大</button>
