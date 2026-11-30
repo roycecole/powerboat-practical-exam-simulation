@@ -75,25 +75,26 @@ export function buildRoute(tide, boat, C) {
   seg(i1, 'pivot', pv);
   const h45 = H(225), c1 = [pv[12].x, pv[12].y], c2 = add(c1, mul(fv(h45), -10));
   seg(i1, 'rev', posesFromPath(line(c1, c2, 10), 'rev'), 7);
-  const stern = sub(c2, mul(fv(h45), L2)), P0 = add(stern, mul(fv(h45), 0.2 * L));
-  const rt = [];
-  for (let k = 0; k <= 12; k++) { const t = k / 12, h = h45 + m * 45 * t, Pp = add(P0, [m * 3 * t, 0.6 * t]); rt.push(pose(add(Pp, mul(fv(h), 0.3 * L)), h)); }
-  seg(i1, 'rev', rt, 5);
-  const E1 = rt[12], revY = E1.y;
-  cp(i1, bowP, `向岸舵（${shoreDir}）、進檔不加油（水流大可加一點油）`);
-  cp(i1, c1, '尾開 45 度'); cp(i1, c1, '空檔、回正舵，說「叭叭叭」');
-  cp(i1, add(c1, mul(fv(h45), -3)), '倒車加油 1800 rpm');
-  cp(i1, c2, `倒退約 10 公尺 → 向岸舵（${shoreDir}）`);
-  cp(i1, [E1.x, E1.y], '快跟碼頭平行 → 回正舵'); cp(i1, [E1.x, E1.y], '對準最高大樓');
+  // 退後約 10 m 後向岸舵打滿：倒車（R 檔 18 節位置、約 8–9 節）迴轉到跟碼頭平行，半徑約 0.9 個船長
+  const rr1 = 0.9 * L, md0 = norm(h45 + 180), dhm = m * 45, kk = dhm > 0 ? -rr1 : rr1;
+  const rc = sub(c2, mul(sv(md0), kk));
+  const rt = arcTurn(rc, rr1, md0, dhm).map((p) => ({ x: p.x, y: p.y, h: norm(p.h + 180) }));
+  seg(i1, 'rev', rt, 8);
+  const E1 = rt.at(-1), revY = E1.y;
+  cp(i1, bowP, `向岸舵（${shoreDir}）打滿、進檔不加油`);
+  cp(i1, c1, '船尾開大於 45 度，喊「前纜收」'); cp(i1, c1, '空檔 → 離岸舵（回正），說「叭叭叭」');
+  cp(i1, add(c1, mul(fv(h45), -3)), 'R 檔加油到 18 節的位置');
+  cp(i1, c2, `退後離岸約 10 公尺 → 向岸舵（${shoreDir}）打滿`);
+  cp(i1, [E1.x, E1.y], '快跟碼頭平行 → 離岸舵（回正）'); cp(i1, [E1.x, E1.y], '科目完成，接續直線倒車');
   i1.done = E1; i1.doneText = '船身與碼頭平行、船尾對準最高大樓';
 
   // 2 直線倒車：船尾對準最高大樓，一路直線倒退到後退點（科目完成後才往外出去準備 S 型）
   const i2 = item(2, '口訣');
   const bx = C.backX, back = P(bx, revY), revEnd = back;
   seg(i2, 'rev', posesFromPath(line([E1.x, E1.y], back, 22), 'rev'), 6);
-  cp(i2, [E1.x + m * 4, revY], '回頭看船尾，對齊最高大樓');
+  cp(i2, [E1.x + m * 4, revY], '速度不動（18 節位置），船尾對準最高大樓，喊「目標對準」');
   cp(i2, [(E1.x + back[0]) / 2, revY], '保持直線：偏了就修，打舵方向＝船尾轉向');
-  cp(i2, back, '倒退到後退點，考官說「科目完成」：空檔 → D 檔、油門直接 18 節');
+  cp(i2, back, '倒退到後退點，考官說「科目完成」：空檔 → D 檔、油門直接 18 節，接續 S 型');
   i2.done = pose(back, hB); i2.doneText = '直線倒退到後退點';
 
   // 3 S 型：先往外側（離開碼頭）出去，再往碼頭側靠，第 1 顆從碼頭側通過

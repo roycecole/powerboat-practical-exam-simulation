@@ -11,18 +11,18 @@
     ]},
     { "id": 1, "name": "離岸", "src": "口訣", "steps": [
       { "id": "sternLine", "text": "喊「後纜收」（船尾纜繩解開）", "say": "後纜收", "release": "stern" },
-      { "id": "shoreWheel", "text": "向岸舵（{shore}）、進檔不加油：前纜還綁著，船頭頂住碼頭、船尾往外開（水流大可以加一點油）" },
-      { "id": "stern45", "text": "尾開超過 45 度，喊「前纜收」", "say": "前纜收", "sayAfter": true, "release": "bow" },
-      { "id": "horn", "text": "前纜收完：空檔、回正舵，說「叭叭叭」", "say": "叭叭叭" },
-      { "id": "rev1800", "text": "倒車加油 1800 rpm" },
-      { "id": "shoreWheel2", "text": "倒退約 10 公尺 → 向岸舵（{shore}）" },
-      { "id": "parallel", "text": "快跟碼頭平行 → 回正舵" },
-      { "id": "tower", "text": "對準最高大樓" }
+      { "id": "shoreWheel", "text": "向岸舵（{shore}）打滿 → 進檔不加油：前纜還綁著，船頭頂住碼頭、船尾往外開" },
+      { "id": "stern45", "text": "船尾開大於 45 度，喊「前纜收」", "say": "前纜收", "sayAfter": true, "release": "bow" },
+      { "id": "horn", "text": "空檔 → 離岸舵（回正），說「叭叭叭」", "say": "叭叭叭" },
+      { "id": "rev18", "text": "R 檔加油到 18 節的位置" },
+      { "id": "shoreWheel2", "text": "退後離岸約 10 公尺 → 向岸舵（{shore}）打滿" },
+      { "id": "parallel", "text": "注意船跟碼頭快平行 → 離岸舵（回正）" },
+      { "id": "tower", "text": "船跟碼頭平行：考官說「科目完成」，接續直線倒車" }
     ]},
     { "id": 2, "name": "直線倒車", "src": "口訣", "note": "倒車時，方向盤往哪打，船尾就往哪轉", "steps": [
-      { "id": "align", "text": "回頭看船尾，對齊最高大樓" },
+      { "id": "align", "text": "速度不動（油門保持 18 節位置），回頭看船尾對準最高大樓，喊「目標對準」", "say": "目標對準", "sayAfter": true },
       { "id": "fix", "text": "保持直線倒退：偏了就修，打舵方向＝船尾轉向" },
-      { "id": "back", "text": "倒退到後退點（不用停），考官說「科目完成」" }
+      { "id": "back", "text": "倒退到後退點（不用停），考官說「科目完成」，接續 S 型" }
     ]},
     { "id": 3, "name": "S 型", "src": "草稿", "steps": [
       { "id": "prep", "text": "科目完成後，往{out}（外側）出去，與第 1 顆球平行、相距一個船身" },

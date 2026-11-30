@@ -5,6 +5,7 @@ import { leverCommand, leverFor } from '../input/controls.js';
 import { angleDiff, clamp, fv, sv, norm, R2D } from '../util/math.js';
 import { metrics, toLocal, bearing, distP } from '../exam/geo.js';
 import { expectedSay, callout, poleAttempt } from '../exam/exam.js';
+import { revRpm18 } from '../exam/items.js';
 import { poleReach, throttleRelaxed } from '../exam/items.js';
 import { rpmForSpeed } from '../physics/speed.js';
 import { TUNING } from '../physics/vessel.js';
@@ -180,9 +181,8 @@ function alongDockWind(w) {
   return kn * 0.5144 * (d[0] * f[0] + d[1] * f[1]);
 }
 export const EXAM_KN = 18;
-const REV1_RPM = 0; // 離岸倒車：數位控制倒檔怠速就很快到 7 節，不用加油
 const USE_BALL_PURSUIT = false; // 人員收救：U 型迴轉出彎就在接近線上，沿線導引即可
-const REV1_DIST = 5; // 離岸：倒退多遠開始轉舵（倒檔很快到速，太遠會離碼頭太遠）
+const REV1_DIST = 10; // 離岸：退後約 10 m 再打向岸舵
 const TRANSIT_WHEEL = 1.0; // 靠岸回碼頭時的最大舵量（圈）：邊開邊修，不打滿舵
 const phase = (ap, ph) => { ap.ph = ph; ap.tPh = ap.t; };
 const stepIdxOf = (ex, id) => ex.cur.steps.findIndex((s) => s.id === id);
@@ -239,9 +239,11 @@ const HANDLERS = {
       // 船往前衝太快（前纜一拉緊船頭會甩向碼頭）就先空檔滑一下
       // 強風把船吹離碼頭時：船往前衝太快（前纜一拉緊船頭會甩向碼頭）就空檔滑 2 秒
       if (offDockWind(w) > 5 && w.vessel.u > 0.35 && !(v.surgeT > ap.t)) v.surgeT = ap.t + 4;
+      // 向岸舵打滿時船尾甩出去太快（> 6°/s），船頭會撞碰墊：先空檔讓它慢下來
+      if (Math.abs(w.vessel.r * R2D) > 6 && !(v.surgeT > ap.t)) v.surgeT = ap.t + 1.2;
       if (v.surgeT > ap.t) go(ap, 'N'); else go(ap, 'D');
-      // 先半舵讓船頭輕輕靠上碰墊，再打滿
-      steer(w, shore * (ap.t - ap.tPh < 4 ? 1.2 : 3));
+      // 向岸舵打滿
+      steer(w, shore * 3);
       // 尾開超過 45 度會自動喊「前纜收」；前纜解開了才空檔準備倒車
       if (!bowLine?.attached && M.dockAngle >= 45) phase(ap, 'neutral');
       else if (!bowLine && M.dockAngle >= 46) phase(ap, 'neutral');
@@ -252,17 +254,20 @@ const HANDLERS = {
       goSlow(ap, 'N'); steer(w, 0);
       if (ap.t - ap.tPh > 1.6) { v.revStart = M.pos; v.revH = w.vessel.h; phase(ap, 'rev'); }
     } else if (ap.ph === 'rev') {
-      // 倒車加油 1800：船尾斜斜退離碼頭，維持尾開的角度
-      go(ap, 'R', REV1_RPM); steer(w, revWheel(w, norm(v.revH + 180)));
+      // R 檔加油到 18 節位置：船尾斜斜退離碼頭約 10 m，維持尾開的角度
+      go(ap, 'R', revRpm18(w.boat)); steer(w, revWheel(w, norm(v.revH + 180)));
       if (distP(M.pos, v.revStart) >= REV1_DIST) phase(ap, 'turn');
     } else if (ap.ph === 'turn') {
-      go(ap, 'R', REV1_RPM); steer(w, shore * 3);
+      go(ap, 'R', revRpm18(w.boat)); steer(w, shore * 3);
       // 船頭還在轉：提早回舵（轉得越快越早回），避免擺過頭
-      if (M.dockAngle <= 4 + 4 * Math.abs(w.vessel.r * R2D)) { phase(ap, 'straight'); ap.idx = 0; }
+      if (ap.t - ap.tPh > 0.5 && M.dockAngle <= Math.min(2 + 1.6 * Math.abs(w.vessel.r * R2D), 55)) { phase(ap, 'straight'); ap.idx = 0; } // 倒車 8 節滿舵轉很快：回舵要時間，提早回
     } else if (ap.ph === 'straight') {
       // 回正後船頭與碼頭平行，繼續直線倒車
-      go(ap, 'R', REV1_RPM);
-      steer(w, revWheel(w, norm(w.route.obj.hB + 180), 0.32));
+      go(ap, 'R', revRpm18(w.boat));
+      // 離岸舵（回正）：還在快速轉動時先直接回正（回正不受 1/4 圈一格的限制），慢下來再微調
+      // 快平行了還在轉（倒車 3000 轉偏尾也會一直帶著轉）：反向打滿把轉動擋下來
+      if (Math.abs(w.vessel.r * R2D) > 6 && !v.fine) steer(w, M.dockAngle < 25 ? -shore * 3 : 0);
+      else { v.fine = true; steer(w, revWheel(w, norm(w.route.obj.hB + 180), 0.32)); }
     }
   },
 
@@ -279,7 +284,7 @@ const HANDLERS = {
     const want = norm(toTower + clamp(1.2 * e + 4 * eDot, -6, 6));
     // 倒檔怠速（約 7 節）一路退到後退點，不用停；考官說「科目完成」後由 S 型接手：空檔 → D、油門直接 18 節
     const hErr = angleDiff(norm(w.vessel.h + 180), want);
-    go(ap, 'R');
+    go(ap, 'R', revRpm18(w.boat)); // 速度不動：油門保持離岸時的 18 節位置
     v.hI = clamp((v.hI || 0) + hErr / 120, -30, 30);
     steer(w, clamp(-hErr / 11 - 0.03 * v.hI + 0.32 * w.vessel.r * R2D, -3, 3));
   },

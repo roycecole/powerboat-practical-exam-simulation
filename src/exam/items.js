@@ -1,3 +1,4 @@
+import { rpmForSpeed } from '../physics/speed.js';
 // 十個科目的步驟條件、科目完成條件與扣分規則（規格書第 11 章，非官方簡化規則）。
 // c：判定用的情境，見 exam.js 的 makeCtx()。c.pen(點數, 原因, key) 扣分；同一個 key 一個科目只扣一次。
 
@@ -31,10 +32,13 @@ function passed(c, x0, dir) {
   return (px - x0) * dir < 0 && (c.s.x - x0) * dir >= 0;
 }
 
-/** 直線倒車：船（重心）倒退過了後退點、且橫向在 8 m 內 → 考官喊「科目完成」 */
+/** R 檔「加油到 18 節的位置」：前進 18 節的轉速，倒車轉速上限內 */
+export const revRpm18 = (boat) => Math.min(rpmForSpeed(boat, 18), boat.revMaxRpm ?? boat.maxRpm);
+
+/** 直線倒車：船（重心）倒退過了後退點（橫向 15 m 內）→ 考官喊「科目完成」；偏離直線另外扣分 */
 function reachedBack(c) {
   const o = c.o, dir = Math.sign(o.revEnd[0] - o.E1[0]);
-  return (c.s.x - o.back[0]) * dir >= 0 && Math.abs(c.s.y - o.back[1]) <= 8;
+  return (c.s.x - o.back[0]) * dir >= 0 && Math.abs(c.s.y - o.back[1]) <= 15;
 }
 
 export const ITEMS = [
@@ -59,8 +63,8 @@ export const ITEMS = [
       shoreWheel: (c) => c.wheel * c.shore >= 1.5 && c.gear === 'D',
       stern45: (c) => c.M.dockAngle >= 45,
       horn: (c) => c.gear === 'N' && Math.abs(c.wheel) < 0.3 && c.hornsSince(c.it.v.tN) >= 3,
-      rev1800: (c) => c.gear === 'R' && Math.abs(c.rpm - 1800) <= 220,
-      shoreWheel2: (c) => c.it.v.revDist >= 7 && c.wheel * c.shore >= 1.0,
+      rev18: (c) => c.gear === 'R' && c.rpm >= revRpm18(c.boat) - 250, // R 檔加油到 18 節的位置（倒車轉速上限內）
+      shoreWheel2: (c) => c.it.v.revDist >= 9 && c.wheel * c.shore >= 1.0,
       parallel: (c) => c.M.dockAngle <= 12 && Math.abs(c.wheel) < 0.5,
       tower: (c) => c.M.dockAngle <= 8,
     },
@@ -87,7 +91,7 @@ export const ITEMS = [
 
   // 2 直線倒車
   {
-    start(c) { c.it.v.off = false; c.it.v.y0 = c.s.y; },
+    start(c) { c.it.v.off = false; c.it.v.y0 = null; },
     steps: {
       align: (c) => c.it.age > 0.8 && sternTowerErr(c) <= 4,
       fix: (c) => c.it.dist >= 20,
@@ -96,8 +100,9 @@ export const ITEMS = [
     update(c) {
       const o = c.o, v = c.it.v, dir = Math.sign(o.revEnd[0] - o.E1[0]);
       const onStraight = (c.s.x - o.E1[0]) * dir >= 0 && (c.s.x - o.revEnd[0]) * dir <= 0;
-      if (onStraight) {
-        // 直線：以開始倒車時的橫向位置為準，倒退過程側移超過 2.5 m 才算偏離
+      // 直線：以「目標對準」（船尾對齊最高大樓）那時的橫向位置為準，倒退過程側移超過 2.5 m 才算偏離
+      if (v.y0 == null && c.it.stepIdx >= 1) v.y0 = c.s.y;
+      if (onStraight && v.y0 != null) {
         const dev = Math.abs(c.s.y - v.y0);
         if (dev > 2.5 && !v.off) { v.off = true; c.pen(3, `直線倒車偏離航道 ${dev.toFixed(1)} m`, 'dev' + Math.floor(c.it.age / 10)); }
         if (dev < 1.5) v.off = false;

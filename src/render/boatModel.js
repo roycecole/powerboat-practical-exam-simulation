@@ -2,7 +2,7 @@
 // 本體座標（Three.js）：+X 右舷、+Y 上、−Z 船頭。原點在船中央水線。
 // 依現場照片：兩船都是右舷駕駛、側裝單桿在方向盤右側。
 //   戰略：白色內裝、頂棚無線電＋捲線麥克風、木紋面板上的魚探螢幕、硬頂延伸到船尾。
-//   168 ：白色駕駛台、Raymarine 螢幕、黑色側裝單桿、後甲板深藍遮陽篷。
+//   168 ：白色駕駛台、黑色側裝單桿、後甲板深藍遮陽篷（儀表台上不放螢幕、雜物，不擋視線）。
 //   兩艘都拿掉左右側牆、側窗、艙門（開放式），駕駛位往兩側看得到浮球、搜救球。
 // 避免破圖：所有面不重疊（不同零件之間至少留 5 mm）、同平面不疊放，搭配對數深度緩衝。
 
@@ -299,13 +299,8 @@ export function buildBoat(boat, key) {
     // 儀表台上的米色喇叭盒
     g.add(box(0.12, 0.07, 0.08, M('#d9cdb0'), -0.35, dashTop + 0.055, cf + 0.25));
   } else {
-    // Raymarine 螢幕、雜物
-    g.add(box(0.26, 0.2, 0.05, black, helmX - 0.42, dashTop + 0.12, cf + 0.18));
-    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.15), new THREE.MeshBasicMaterial({ map: screenTexture('chart') }));
-    scr.position.set(helmX - 0.42, dashTop + 0.125, cf + 0.21); g.add(scr);
+    // 儀表台上只留平放的抹布（螢幕、噴瓶會擋住第一人稱往前看的視線，拿掉）
     g.add(box(0.28, 0.02, 0.18, M('#d9c35a'), helmX - 0.05, dashTop + 0.03, cf + 0.3)); // 抹布
-    g.add(cyl(0.035, 0.035, 0.2, M('#f2d64b'), helmX - 0.75, dashTop + 0.12, cf + 0.2, 10)); // 噴瓶
-    g.add(cyl(0.035, 0.035, 0.16, white, helmX - 0.65, dashTop + 0.1, cf + 0.22, 10));
     // 滅火器（駕駛台右下）
     g.add(cyl(0.07, 0.07, 0.42, steel, helmX + 0.45, floorY + 0.22, conZ + 0.25, 14));
   }
