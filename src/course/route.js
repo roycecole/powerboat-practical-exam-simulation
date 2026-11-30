@@ -145,7 +145,9 @@ export function buildRoute(tide, boat, C) {
 
   // 6 直線加速：航道就在第二次 90 度轉完的那條線上
   const i6 = item(6, '口訣');
-  const AY = e5.y, a6e = P(C.mobX, AY);
+  // 搜救球：跟直線倒車的後退點對齊，再往後退方向 2 個船身（不要太遠）
+  const mobX = C.backX + (C.mobLengthsPastBack ?? 2) * L;
+  const AY = e5.y, a6e = P(mobX, AY);
   seg(i6, 'fwd', posesFromPath(line(P(e5.x, AY), a6e, 40), 'fwd'), 34);
   cp(i6, P(e5.x + 12, AY), '喊「直線加速」'); cp(i6, P(e5.x + 40, AY), '船頭對準最高大樓，對準了才加速');
   cp(i6, P(40, AY), `加速並維持約 ${boat.vAccelKn} 節`); cp(i6, a6e, '經過搜救球：考官說「科目完成」');
@@ -154,11 +156,11 @@ export function buildRoute(tide, boat, C) {
   // 7 人員收救
   const i7 = item(7, '口訣');
   // 過了搜救球約 3 個船身就開始迴轉（不要開太遠）
-  const uturnX = C.mobX + (C.uturnLengths ?? 3) * L;
+  const uturnX = mobX + (C.uturnLengths ?? 3) * L;
   seg(i7, 'fwd', posesFromPath(line(a6e, P(uturnX, AY), 5), 'fwd'), 20);
   // U 型迴轉（半徑依船長，18 節轉得過來）轉 180°＋alpha，出彎時船頭已經對著搜救球右舷的接近線；
   // alpha 算到出彎點剛好落在接近線上 → 一條順的 U 弧接直線，不會折回來
-  const M = P(C.mobX, AY + C.mobOffset), uR = clamp(L * 1.6, 10, C.uturnR); // 約 18 節的迴轉半徑：168 約 12 m、戰略約 15 m
+  const M = P(mobX, AY + C.mobOffset), uR = clamp(L * 1.6, 10, C.uturnR); // 約 18 節的迴轉半徑：168 約 12 m、戰略約 15 m
   const geomFor = (al) => {
     const hA = H(270 - al), stopC = sub(add(M, mul(fv(hA), L / 6 + 0.6)), mul(sv(hA), B / 2 + 1.0)); // 停船點：球在右舷後段，離船殼約 1 m（竿子碰得到、不會碰到船）
     const ut = arcTurn(P(uturnX, AY + uR), uR, H(90), -m * (180 + al)), e = ut.at(-1), sA = sv(hA);
@@ -174,7 +176,7 @@ export function buildRoute(tide, boat, C) {
   // 出彎後一條對準搜救球右舷的直線，頂流慢速接近
   const Q = sub(stopC, mul(fv(hA), 15));
   seg(i7, 'fwd', posesFromPath(line(Uend, stopC, 5), 'fwd'), 7);
-  cp(i7, P(C.mobX + 12, AY), '自己記得減速，回 18 節'); cp(i7, P(uturnX + uR, AY + uR), `18 節${awayDir}迴轉`);
+  cp(i7, P(mobX + 12, AY), '自己記得減速，回 18 節'); cp(i7, P(uturnX + uR, AY + uR), `18 節${awayDir}迴轉`);
   cp(i7, Uend, '喊「人員收救」'); cp(i7, Q, '頂流慢速接近，球放右舷');
   cp(i7, sub(stopC, mul(fv(hA), 4)), '球到右舷中段：倒車煞停、空檔'); cp(i7, M, '右舷船尾人員用 1.5 m 竿子碰球');
   i7.done = pose(stopC, hA); i7.doneText = '竿子碰到球（船停、空檔）';
@@ -194,7 +196,9 @@ export function buildRoute(tide, boat, C) {
   seg(i8, 'rev', posesFromPath(line(stopC, Wt, 8), 'rev'), 3);
   seg(i8, 'hold', [pose(Wt, hA), pose(Wt, hA)], 3.2);
   const ax = m * aStart[0]; // 退潮基準座標下的進彎點
-  seg(i8, 'fwd', posesFromPath(catmull([Wt, P(172, 72), P(140, 47), P(ax + 45, laneY), P(ax + 20, laneY), aStart], 10), 'fwd'), 16);
+  // 回航：從待命點斜斜開到 45° 進岸線起點前的回航線（點位跟著搜救球位置走）
+  const wb = m * Wt[0], mid = P((wb + ax + 45) / 2, (Wt[1] + laneY) / 2);
+  seg(i8, 'fwd', posesFromPath(catmull([Wt, mid, P(ax + 45, laneY), P(ax + 20, laneY), aStart], 10), 'fwd'), 16);
   seg(i8, 'fwd', arcTurn(cc, rr, h0, dhD), 6);
   seg(i8, 'fwd', posesFromPath(line(lS, cA, 10), 'fwd'), 4);
   const bl = [];

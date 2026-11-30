@@ -503,14 +503,23 @@ const HANDLERS = {
       // 開始繞球就一直繞到球在船後方，不要繞到一半又轉回去（會撞球）
       if (!v.avoid && lb.fwd > -3 && lb.fwd < 30 && Math.abs(lb.stbd) < wide) v.avoid = true;
       // 風大時從下風側繞（風把船吹離球，不會吹上去）
-      if (v.avoidSide == null) v.avoidSide = (w.env?.windKn ?? 0) >= 10 && crossWind(w, sA) > 0 ? 1 : -1;
-      // 繞球的目標點：球側邊再往 45° 線起點方向 15 m（點在球旁邊的話會繞著它打轉）
-      const toP1 = [P1[0] - o.M[0], P1[1] - o.M[1]], nP = Math.hypot(toP1[0], toP1[1]) || 1;
-      const avP = [o.M[0] + v.avoidSide * sA[0] * (wide + 3) + toP1[0] / nP * 15, o.M[1] + v.avoidSide * sA[1] * (wide + 3) + toP1[1] / nP * 15];
-      if (v.avoid && (lb.fwd < -4 || distP(M.pos, avP) < 8)) v.avoid = false;
-      const aim = v.avoid ? avP : P1;
+      // 繞哪一邊：球已經在哪一舷就讓它留在那一舷（不要切過球前面）；球正前方時風大從下風側繞
+      if (v.avoid && v.avoidSide == null) {
+        v.avoidSide = Math.abs(lb.stbd) > 1.5 ? Math.sign(lb.stbd) : ((w.env?.windKn ?? 0) >= 10 && crossWind(w, sv(w.vessel.h)) > 0 ? -1 : 1);
+        v.avoidH = w.vessel.h;
+      }
+      // 繞球的目標點：球的另一側（離球 wide+3 m），再往 45° 線起點方向 12 m（點在球旁邊的話會繞著它打轉）
+      const toP1 = [P1[0] - o.M[0], P1[1] - o.M[1]], nP = Math.hypot(toP1[0], toP1[1]) || 1, sAv = sv(v.avoidH ?? w.vessel.h);
+      const avP = [o.M[0] - (v.avoidSide ?? 1) * sAv[0] * (wide + 3) + toP1[0] / nP * 12, o.M[1] - (v.avoidSide ?? 1) * sAv[1] * (wide + 3) + toP1[1] / nP * 12];
+      if (v.avoid && (lb.fwd < -4 || distP(M.pos, avP) < 8)) { v.avoid = false; v.avoidSide = null; v.avoidH = null; }
+      // 接近 45° 線（60 m 內）：瞄「船投影到線上的點再往前 20 m」，順著線併進去，到線上時船頭已經對齊
+      const tL = (M.pos[0] - o.cA[0]) * fD[0] + (M.pos[1] - o.cA[1]) * fD[1];
+      const capP = [o.cA[0] + fD[0] * Math.min(tL + 20, -10), o.cA[1] + fD[1] * Math.min(tL + 20, -10)];
+      const aim = v.avoid ? avP : (dl < 60 && !v.redone) ? capP : P1;
       // 第一次進岸：不先原地打滿舵對角度，接到口令就 18 節前進，邊開邊小舵量修正航向
-      const wMax = v.redone ? 3 : TRANSIT_WHEEL;
+      // 搜救球還在船頭前方附近（待命時船頭對著球）：先怠速、正常打舵繞開，過了球才 18 節、小舵量
+      const danger = lb.fwd > -2 && lb.fwd < 18 && Math.abs(lb.stbd) < wide;
+      const wMax = v.redone || danger ? 3 : TRANSIT_WHEEL;
       steer(w, clamp(fwdWheel(w, bearing(M.pos, aim)), -wMax, wMax));
       const vT = clamp(0.9 + 0.025 * dl, 0.9, 3.2);
       // 風大時怠速走不動：依對地速度補油（離碼頭還遠，可以加油）
@@ -521,7 +530,7 @@ const HANDLERS = {
       if (v.tGlide && M.sog < 0.8 && dl > 6) v.tGlide = false; // 頂風滑不到：再進檔
       v.g = v.tGlide ? 'N' : 'D';
       // 第一次進岸：接到口令就固定 18 節開到 45° 線（重來時才用怠速慢慢開）
-      if (!v.redone) { v.g = 'D'; holdSpeed(ap, w, EXAM_KN, M); } else goSlow(ap, v.g, ct.rpm);
+      if (!v.redone && !danger) { v.g = 'D'; holdSpeed(ap, w, EXAM_KN, M); } else goSlow(ap, v.redone ? v.g : 'D', ct.rpm);
       // 到了起點附近，或已經在 45° 線上（橫向偏差小）且過了起點，才開始 45° 進岸
       const sD = sv(o.hD), eL = Math.abs((M.pos[0] - o.cA[0]) * sD[0] + (M.pos[1] - o.cA[1]) * sD[1]);
       if (dl < 8 || ((M.pos[0] - P1[0]) * fD[0] + (M.pos[1] - P1[1]) * fD[1] > 0 && eL < 6)) phase(ap, 'line45');

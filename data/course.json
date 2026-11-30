@@ -38,6 +38,7 @@
   "buoyRadius": 0.3,
   "mobRadius": 0.25,
   "mobX": 195,
+  "mobLengthsPastBack": 2,
   "mobOffset": 16,
   "uturnLengths": 3,
   "uturnX": 300,
