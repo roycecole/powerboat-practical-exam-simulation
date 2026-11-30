@@ -371,7 +371,8 @@ const HANDLERS = {
       let hT = norm(o.hA - clamp(Math.atan2(e + 5 * eDot + 0.1 * (v.ei || 0), look) * R2D, -lim, lim));
       // 50 m 內：直接開向「球左邊、船邊外約 0.6 m」那一點的前方（純追蹤，高速也穩），船停下時球剛好在右舷
       if (d < 50 && d > 3) {
-        const side = b.B / 2 + 0.6, ahead = b.L / 6 + 0.6 + 6; // 船邊外 0.6 m（停下時會被流推開一點）
+        // 船邊外 0.6 m（停下時會被流推開一點）；風大（10 節以上）留 1 m，免得之後被吹上球
+        const side = b.B / 2 + ((w.env?.windKn ?? 0) >= 10 ? 1.0 : 0.6), ahead = b.L / 6 + 0.6 + 6;
         const aimP = [o.M[0] - sA[0] * side + fA[0] * ahead, o.M[1] - sA[1] * side + fA[1] * ahead];
         hT = bearing(M.pos, aimP);
       }      // 球在船頭前方（2.5 m 以上）、而且太靠船中線：船頭往左偏開；球已經在旁邊就不偏（船尾會甩上球）
@@ -459,6 +460,11 @@ const HANDLERS = {
       // 風大時：離球多留一點、倒車多給一點油，快點退開，不要被風壓到球上
       const wl = w.last?.wind ?? [0, 0], windy = Math.hypot(wl[0], wl[1]) > 5;
       const e = rel[0] * sA[0] + rel[1] * sA[1], e0 = -(b.B / 2 + (windy ? 4 : 2.5));
+      // 球在船尾正後方附近（收救後船被風流轉了）：一倒車船尾就撞球 → 先 D 怠速、右舵往前讓開（船尾往左），再倒車
+      const lbB = toLocal(w.vessel, o.M);
+      if (v.boFwd == null) v.boFwd = windy && lbB.fwd < -b.L / 2 + 1 && Math.abs(lbB.stbd) < b.B / 2 + 1.5;
+      if (v.boFwd && (Math.abs(lbB.stbd) > b.B / 2 + 2.5 || lbB.fwd < -b.L / 2 - 4 || ap.t - ap.tPh > 6)) v.boFwd = false;
+      if (v.boFwd) { goSlow(ap, 'D', 0); steer(w, 3); return; } // 右舵：船尾往左甩、離開右後方的球
       if (windy) go(ap, 'R', 0); else goSlow(ap, 'R', 0); // 風大時一直掛倒檔（空檔時舵沒效，會被風吹走）
       steer(w, revWheel(w, norm(o.hA + 180 + clamp(3 * (e - e0), windy ? -45 : -30, windy ? 45 : 30))));
       if (toLocal(w.vessel, o.M).fwd >= 9 || distP(M.pos, o.waitP) < 2) phase(ap, 'hold');
@@ -610,9 +616,11 @@ const HANDLERS = {
     } else if (ap.ph === 'off') {
       // 離岸舵：D 怠速推一下，船頭轉向與碼頭平行
       if (v.strongOff) {
-        // 強風：離岸舵打一下（口訣步驟）就倒車
-        goSlow(ap, 'N'); steer(w, off * 3);
-        if (w.controls.wheel * off >= 0.6 || ap.t - ap.tPh > 2) phase(ap, 'brake');
+        // 強風：空檔會被風吹開，離岸舵時保持 D 檔推（船尾被推向碼頭），擺到一定角度再倒車
+        steer(w, off * 3);
+        const pushT = 0.8;
+        goSlow(ap, ap.t - ap.tPh < pushT && M.dockAngle > 15 ? 'D' : 'N', 0);
+        if ((w.controls.wheel * off >= 0.6 && (ap.t - ap.tPh >= pushT || M.dockAngle <= 15)) || ap.t - ap.tPh > Math.max(2, pushT + 0.5)) phase(ap, 'brake');
         return;
       }
       // 不太快（1.6 m/s 以下）才進檔推一下幫船頭轉；還快就空檔，交給倒車煞
