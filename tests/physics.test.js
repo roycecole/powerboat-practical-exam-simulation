@@ -30,13 +30,17 @@ test('最高速：戰略約 33 節、168 約 27 節', () => {
   assert.ok(Math.abs(kn(cruise('s168', 6000)) - 27) < 1.0);
 });
 
-test('D 檔怠速仍會前進（約 2.5–3.5 節）', () => {
+test('進檔怠速（不加油）約 7–8 節：D 前進、R 倒退', () => {
   for (const key of ['strategy', 's168']) {
     const w = openWater(key);
     w.controls.lever = leverFor('D', w.boat.idleRpm, w.boat);
     run(w, 200);
     const v = kn(w);
-    assert.ok(v > 2.3 && v < 3.6, `${key} idle ${v}`);
+    assert.ok(v > 7 && v < 8, `${key} idle ${v}`);
+    const r = openWater(key);
+    r.controls.lever = leverFor('R', r.boat.idleRpm, r.boat);
+    run(r, 200);
+    assert.ok(-kn(r) > 7 && -kn(r) < 8, `${key} R idle ${kn(r)}`);
   }
 });
 
@@ -76,12 +80,12 @@ test('空檔從靜止轉舵：幾乎不會轉向', () => {
   assert.ok(Math.abs(angleDiff(90, w.vessel.h)) < 0.5);
 });
 
-test('倒車 1800 rpm 約 2.5–4.5 節，且有偏尾', () => {
+test('倒車 1800 rpm 約 7–10 節，且有偏尾', () => {
   for (const key of ['strategy', 's168']) {
     const w = openWater(key);
     w.controls.lever = leverFor('R', 1800, w.boat);
     run(w, 30);
-    assert.ok(-kn(w) > 2.5 && -kn(w) < 4.5, `${key} ${kn(w)}`);
+    assert.ok(-kn(w) > 7 && -kn(w) < 10, `${key} ${kn(w)}`);
     assert.ok(Math.abs(w.vessel.r) > 0.01, 'prop walk yaw');
   }
 });

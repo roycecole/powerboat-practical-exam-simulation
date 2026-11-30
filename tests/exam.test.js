@@ -82,7 +82,7 @@ test('離岸：喊「後纜收」解開後纜；前纜沒收就倒車會被纜�
   const x0 = w.vessel.x;
   w.controls.lever = -0.6;
   for (let i = 0; i < 120 * 8; i++) simStep(sim);
-  assert.ok(Math.abs(w.vessel.x - x0) < 3, `被前纜拉住，只移動 ${Math.abs(w.vessel.x - x0).toFixed(1)} m`);
+  assert.ok(Math.abs(w.vessel.x - x0) < 4.5, `被前纜拉住，只移動 ${Math.abs(w.vessel.x - x0).toFixed(1)} m`);
   assert.ok(sim.exam.penalties.some((p) => p.reason === '前纜還沒收就倒車'));
 });
 

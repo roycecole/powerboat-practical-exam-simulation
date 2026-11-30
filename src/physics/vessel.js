@@ -10,7 +10,8 @@ const RHO = 1025, RHO_AIR = 1.225;
 export const TUNING = {
   propEff: 0.55,      // 馬力轉推力效率
   linDragK: 4.0,      // 線性縱向阻力 = linDragK × 二次阻力係數（m/s）
-  thrustLin: 0.12,    // 推力曲線的線性成分（讓怠速仍有約 2～3 節）
+  thrustLin: 0.12,    // 推力曲線（怠速以上）的線性成分
+  idleKn: 7.5,        // 怠速進檔（D／R、不加油）的穩定船速（節）；boats.json 可用 idleKn 個別設定
   revDragK: 3.0,      // 倒車時縱向阻力倍數（船尾頂水）
   revThrustEff: 0.6,  // 倒車推力效率
   xp: -0.45,          // 舷外機位置（船長比例，負＝船尾）
@@ -31,11 +32,15 @@ export function prepareBoat(boat, T = TUNING) {
   const a = T.linDragK * b;
   const airX = 0.5 * RHO_AIR * T.windCx * boat.windFrontArea; // 迎面空氣阻力係數
   const tMax = (b + airX) * vMax * vMax + a * vMax;
+  // 怠速進檔的推力（tMax 的比例）：讓 D、R 怠速都穩定在 idleKn 左右
+  const Vi = (boat.idleKn ?? T.idleKn) * KN;
+  const tiD = Math.min(0.5, ((b + airX) * Vi * Vi + a * Vi) / tMax);
+  const tiR = Math.min(0.8, ((b * T.revDragK + airX) * Vi * Vi + 2 * a * Vi) / (tMax * T.revThrustEff));
   const m = boat.mass, L = boat.L;
   return {
     ...boat,
     hydro: {
-      a, b, tMax, airX,
+      a, b, tMax, airX, tiD, tiR,
       mx: m * T.addedMassU,
       my: m * T.addedMassV,
       iz: m * (0.25 * L) ** 2 * T.addedIz,
@@ -55,12 +60,17 @@ export function createVessel(pose) {
   return { x: pose.x, y: pose.y, h: pose.h, u: 0, v: 0, r: 0 };
 }
 
-/** 推力（N）：前進為正、倒車為負、空檔為 0 */
+/** 怠速以上的推力曲線：怠速 0、最高轉速 1 */
+export function thrustCurve(boat, rpm) {
+  const s = clamp((rpm - boat.idleRpm) / (boat.maxRpm - boat.idleRpm), 0, 1), k = TUNING.thrustLin;
+  return (1 - k) * s * s + k * s;
+}
+
+/** 推力（N）：前進為正、倒車為負、空檔為 0。進檔怠速就有推力（約 idleKn 節），加油再往上加 */
 export function thrustOf(boat, engine) {
   if (engine.gear === 'N') return 0;
-  const q = engine.rpm / boat.maxRpm, k = TUNING.thrustLin;
-  const t = boat.hydro.tMax * ((1 - k) * q * q + k * q);
-  return engine.gear === 'D' ? t : -t * TUNING.revThrustEff;
+  const h = boat.hydro, F = thrustCurve(boat, engine.rpm);
+  return engine.gear === 'D' ? h.tMax * (h.tiD + (1 - h.tiD) * F) : -h.tMax * TUNING.revThrustEff * (h.tiR + (1 - h.tiR) * F);
 }
 
 /**

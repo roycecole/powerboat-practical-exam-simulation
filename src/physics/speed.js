@@ -7,7 +7,9 @@ import { TUNING } from './vessel.js';
 export function rpmForSpeed(boat, kn) {
   const V = Math.max(0, kn) * KN, h = boat.hydro, k = TUNING.thrustLin;
   const need = (h.b + h.airX) * V * V + h.a * V;
-  const x = need / h.tMax;
-  const q = (-k + Math.sqrt(k * k + 4 * (1 - k) * x)) / (2 * (1 - k));
-  return clamp(q * boat.maxRpm, boat.idleRpm, boat.maxRpm);
+  // 進檔怠速就有 tiD 的推力，怠速以上照 thrustCurve 加上去
+  const F = (need / h.tMax - h.tiD) / (1 - h.tiD);
+  if (F <= 0) return boat.idleRpm;
+  const s = (-k + Math.sqrt(k * k + 4 * (1 - k) * F)) / (2 * (1 - k));
+  return clamp(boat.idleRpm + s * (boat.maxRpm - boat.idleRpm), boat.idleRpm, boat.maxRpm);
 }
