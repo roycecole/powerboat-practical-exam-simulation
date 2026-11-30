@@ -12,6 +12,8 @@ export const TUNING = {
   linDragK: 4.0,      // 線性縱向阻力 = linDragK × 二次阻力係數（m/s）
   thrustLin: 0.12,    // 推力曲線（怠速以上）的線性成分
   idleKn: 7.5,        // 怠速進檔（D／R、不加油）的穩定船速（節）；boats.json 可用 idleKn 個別設定
+  offPlaneK: 2.2,     // 收油「坐水」：推力撐不住目前船速時多出的減速度 = K ×（船速 − 怠速船速），1/s
+  offPlaneMax: 4.5,   // 坐水減速度上限（m/s²）：18 節收到怠速，約 1.5 個船身內掉到 7–8 節
   revDragK: 3.0,      // 倒車時縱向阻力倍數（船尾頂水）
   revThrustEff: 0.6,  // 倒車推力效率
   xp: -0.45,          // 舷外機位置（船長比例，負＝船尾）
@@ -40,7 +42,7 @@ export function prepareBoat(boat, T = TUNING) {
   return {
     ...boat,
     hydro: {
-      a, b, tMax, airX, tiD, tiR,
+      a, b, tMax, airX, tiD, tiR, Vi,
       mx: m * T.addedMassU,
       my: m * T.addedMassV,
       iz: m * (0.25 * L) ** 2 * T.addedIz,
@@ -97,6 +99,13 @@ export function forces(boat, s, engine, rudderRad, windWorld, currentWorld) {
 
   // 船體阻力
   X -= u >= 0 ? (h.a * u + h.b * u * u) : (h.a * 2 * u - h.b * T.revDragK * u * u);
+  // 收油坐水：高速時推力撐不住目前船速（收到怠速、空檔、倒車），船尾坐下去、船頭壓水，阻力暴增，
+  // 很快掉回怠速船速；推力夠（定速、加速、轉彎掉速）時不作用
+  if (u > h.Vi) {
+    const need = (h.b + h.airX) * u * u + h.a * u, tIdle = h.tMax * h.tiD;
+    const lack = thrust < 0 ? 1 : clamp((need - thrust) / Math.max(1, need - tIdle), 0, 1);
+    X -= h.mx * Math.min(T.offPlaneK * (u - h.Vi), T.offPlaneMax) * lack;
+  }
   const yH = -(h.yvLin * (Math.abs(u) + 0.5) * v + h.yvQuad * v * Math.abs(v));
   Y += yH; N += T.clrX * boat.L * yH;
   N -= (h.nA * (Math.abs(u) + h.nU0) + h.nB * u * u) * r + h.nRR * r * Math.abs(r);
