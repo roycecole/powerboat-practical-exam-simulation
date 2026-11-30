@@ -59,7 +59,7 @@ export function createExamUi({ speech, toast }) {
     }
     if (!v) return;
     el.title.textContent = `${v.id} ${v.name}`;
-    el.src.textContent = v.src ? `口訣：${v.src}` : '';
+    el.src.textContent = v.src === '口訣' ? '口訣：動力小船駕訓班學習者提供' : v.src ? '口訣草稿' : '';
     el.timer.textContent = mmss(v.age);
     el.lost.textContent = v.lost ? `−${v.lost}` : '0';
     el.lost.className = v.lost ? 'neg' : '';
