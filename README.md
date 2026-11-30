@@ -7,7 +7,7 @@
 
 ## 線上 Demo
 
-<https://roycecole.github.io/powerboat-practical-exam-simulation/>
+<https://pb-sim.refcode.cc/>
 
 手機開啟後可「加入主畫面」，之後沒有網路也能練習（即時風況除外）。陀螺儀需要 HTTPS，線上版可以直接用。
 
