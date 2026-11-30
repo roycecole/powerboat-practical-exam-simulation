@@ -39,7 +39,7 @@
   "mobRadius": 0.25,
   "mobX": 195,
   "mobOffset": 16,
-  "uturnX": 300,
+  "uturnLengths": 4,
   "uturnR": 18,
   "defaultTide": "flood",
   "backX": 110,

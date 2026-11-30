@@ -103,7 +103,7 @@ export const ITEMS = [
       if (v.devT > 1.5) c.pen(2, `倒車時船尾偏離目標 ${Math.round(sternTowerErr(c))}°`, 'towerdev');
       if ((c.s.x - o.back[0]) * dir > 15 && !v.over) { v.over = true; c.pen(2, '沒在後退點停住', 'over'); }
     },
-    done: (c) => (distP(c.M.pos, c.o.back) <= 8 && c.gear !== 'R' && c.M.sog < 0.5) || c.it.v.over,
+    done: (c) => (distP(c.M.pos, c.o.back) <= 8 && c.gear !== 'R' && Math.hypot(c.s.u, c.s.v) < 0.5) || c.it.v.over, // 停住＝對水不動（有水流時船會跟著流漂）
   },
 
   // 3 S 型

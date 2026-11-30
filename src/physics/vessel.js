@@ -14,7 +14,12 @@ export const TUNING = {
   idleKn: 7.5,        // 怠速進檔（D／R、不加油）的穩定船速（節）；boats.json 可用 idleKn 個別設定
   offPlaneK: 2.2,     // 收油「坐水」：推力撐不住目前船速時多出的減速度 = K ×（船速 − 怠速船速），1/s
   neutralDragK: 0.25, // 數位控制、空檔時螺旋槳不轉、船尾頂水的額外阻力（減速度 = K × 船速，1/s）：7–8 節空檔約 1.5 個船身就停
-  offPlaneMax: 4.5,   // 坐水減速度上限（m/s²）：18 節收到怠速，約 1.5 個船身內掉到 7–8 節
+  offPlaneMax: 4.5,
+  spoolK: 1.2,        // 數位控制進檔／加油：船速很快追上這個油門的穩定船速（多出的加速度 = K ×（差距 − spoolGap），1/s）
+  spoolMax: 2.5,      // 上限（m/s²）：推到 18 節約 5 秒
+  spoolIdleMax: 1.0,  // 進檔怠速（不加油）的上限（m/s²）
+  spoolFrom: 1.5,     // 船速超過這個（m/s，往推力方向）才開始作用
+  spoolGap: 0.3,      // 最後這段（m/s）交給一般阻力，風流照樣影響穩定船速   // 坐水減速度上限（m/s²）：18 節收到怠速，約 1.5 個船身內掉到 7–8 節
   revDragK: 3.0,      // 倒車時縱向阻力倍數（船尾頂水）
   revThrustEff: 0.6,  // 倒車推力效率
   xp: -0.45,          // 舷外機位置（船長比例，負＝船尾）
@@ -76,6 +81,14 @@ export function thrustOf(boat, engine) {
   return engine.gear === 'D' ? h.tMax * (h.tiD + (1 - h.tiD) * F) : -h.tMax * TUNING.revThrustEff * (h.tiR + (1 - h.tiR) * F);
 }
 
+/** 這個推力在無風無流時的穩定對水船速（m/s，倒車為負） */
+export function steadySpeed(boat, thrust) {
+  const h = boat.hydro, T = TUNING;
+  if (thrust >= 0) { const c = h.b + h.airX; return (-h.a + Math.sqrt(h.a * h.a + 4 * c * thrust)) / (2 * c); }
+  const c = h.b * T.revDragK + h.airX, a2 = 2 * h.a;
+  return -(-a2 + Math.sqrt(a2 * a2 + 4 * c * -thrust)) / (2 * c);
+}
+
 /**
  * 計算本體座標的力與力矩。
  * @returns {{X:number,Y:number,N:number,thrust:number}}
@@ -108,6 +121,14 @@ export function forces(boat, s, engine, rudderRad, windWorld, currentWorld) {
     const need = (h.b + h.airX) * u * u + h.a * u, tIdle = h.tMax * h.tiD;
     const lack = thrust < 0 ? 1 : clamp((need - thrust) / Math.max(1, need - tIdle), 0, 1);
     X -= h.mx * Math.min(T.offPlaneK * (u - h.Vi), T.offPlaneMax) * lack;
+  }
+  // 數位控制：進檔、加油時船速直接衝到這個推力的穩定船速（不是慢慢爬上去）
+  if (thrust !== 0) {
+    const Vss = steadySpeed(boat, thrust), gap = Math.abs(Vss) - Math.sign(thrust) * u - T.spoolGap;
+    const aMax = T.spoolIdleMax + (T.spoolMax - T.spoolIdleMax) * Math.min(1, 4 * thrustCurve(boat, engine.rpm));
+    // 靠岸、離岸那種低速（< 1.2 m/s）不作用，維持細膩的低速操船；約 2.2 m/s（4 節多）起全額
+    const fade = clamp((Math.sign(thrust) * u - T.spoolFrom) / 1.0, 0, 1) * clamp(1 - Math.abs(r) / 0.12, 0, 1); // 轉彎掉速照舊（不補回來，迴轉半徑不變）
+    if (gap > 0) X += Math.sign(thrust) * h.mx * Math.min(T.spoolK * gap, aMax) * fade;
   }
   const yH = -(h.yvLin * (Math.abs(u) + 0.5) * v + h.yvQuad * v * Math.abs(v));
   Y += yH; N += T.clrX * boat.L * yH;

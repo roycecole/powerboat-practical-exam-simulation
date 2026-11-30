@@ -152,18 +152,20 @@ export function buildRoute(tide, boat, C) {
 
   // 7 人員收救
   const i7 = item(7, '口訣');
-  seg(i7, 'fwd', posesFromPath(line(a6e, P(C.uturnX, AY), 10), 'fwd'), 20);
-  const uC = P(C.uturnX, AY + C.uturnR);
+  // 過了搜救球約 4 個船身就開始迴轉（不要開太遠）
+  const uturnX = C.mobX + (C.uturnLengths ?? 4) * L;
+  seg(i7, 'fwd', posesFromPath(line(a6e, P(uturnX, AY), 5), 'fwd'), 20);
+  const uC = P(uturnX, AY + C.uturnR);
   const ut = arcTurn(uC, C.uturnR, H(90), -m * 180); seg(i7, 'fwd', ut, 18);
   // 接近方向：從迴轉出口斜斜回到球的右舷（頂流）
-  const M = P(C.mobX, AY + C.mobOffset), hA = H(270 - Math.round(Math.atan2(2 * C.uturnR - C.mobOffset + 6, C.uturnX - C.mobX - 20) * 180 / Math.PI));
+  const M = P(C.mobX, AY + C.mobOffset), hA = H(270 - Math.round(Math.atan2(2 * C.uturnR - C.mobOffset + 6, 85) * 180 / Math.PI));
   // 停船點：球在右舷後段（船尾前約 L/3），離船殼約 1.3 m，離舷外機 3 m 以上
   const stopC = sub(add(M, mul(fv(hA), L / 6 + 0.6)), mul(sv(hA), B / 2 + 1.3));
   const Uend = [ut[ut.length - 1].x, ut[ut.length - 1].y];
   // 最後 30 m 是一條對準搜救球右舷的直線，頂流慢速接近
   const Qfar = sub(stopC, mul(fv(hA), 30)), Q = sub(stopC, mul(fv(hA), 15));
-  seg(i7, 'fwd', posesFromPath(catmull([Uend, add(Uend, mul(fv(H(270)), 8)), Qfar, Q, stopC], 10), 'fwd'), 7);
-  cp(i7, P(C.mobX + 12, AY), '自己記得減速，回 18 節'); cp(i7, P(C.uturnX + C.uturnR, AY + C.uturnR), `18 節${awayDir}迴轉`);
+  seg(i7, 'fwd', posesFromPath(catmull([Uend, Qfar, Q, stopC], 10), 'fwd'), 7);
+  cp(i7, P(C.mobX + 12, AY), '自己記得減速，回 18 節'); cp(i7, P(uturnX + C.uturnR, AY + C.uturnR), `18 節${awayDir}迴轉`);
   cp(i7, Uend, '喊「人員收救」'); cp(i7, Q, '頂流慢速接近，球放右舷');
   cp(i7, sub(stopC, mul(fv(hA), 4)), '球到右舷中段：倒車煞停、空檔'); cp(i7, M, '右舷船尾人員用 1.5 m 竿子碰球');
   i7.done = pose(stopC, hA); i7.doneText = '竿子碰到球（船停、空檔）';
