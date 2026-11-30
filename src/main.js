@@ -36,7 +36,7 @@ async function main() {
     boat: 'strategy', tide: course.defaultTide, currentKn: 0.8, windFromDeg: 45, windKn: 8, gustPct: 20,
     orient: 'north', showRoute: true, showMap: false, vibrate: true, start: 0, aim: false,
     gyroMode: 'rate', gyroSens: 1, gyroInvert: null, volume: 70, sndEngine: true, sndAmb: true, sndSfx: true, sound: false,
-    mode: 'demo', loop: true, speed: 1, showCard: true, speech: true, envPreset: 'normal', autoLook: true, showSide: true, sideW: 380, showHud: false,
+    mode: 'demo', loop: true, speed: 1, showCard: true, speech: true, envPreset: 'normal', autoLook: true, showSide: true, sideW: 380, showHud: false, buoyGlow: true,
     ...saved,
   };
   settings.gp = { ...GP_DEFAULT, ...(saved.gp || {}), buttons: { ...GP_DEFAULT.buttons, ...(saved.gp?.buttons || {}) } };
@@ -143,6 +143,8 @@ async function main() {
   map.view.onFollowChange = (v) => { $('chkFollow').checked = v; };
   bindCheck('chkVibe', 'vibrate', (v) => { fb.state.vibrate = v; });
   bindCheck('chkAim', 'aim');
+  scene?.setBuoyGlow(settings.buoyGlow);
+  bindCheck('chkGlow', 'buoyGlow', (on) => scene?.setBuoyGlow(on));
   bindRange('inCur', $('vCur'), 'currentKn', (v) => v.toFixed(1), (v) => { world.env.currentKn = v; });
   bindRange('inWd', $('vWd'), 'windFromDeg', (v) => `${v}°`, (v) => { world.env.windFromDeg = v; });
   bindRange('inWs', $('vWs'), 'windKn', (v) => String(v), (v) => { world.env.windKn = v; });

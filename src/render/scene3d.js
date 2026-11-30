@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { groundVelocity } from '../physics/vessel.js';
 import { buildBoat } from './boatModel.js';
-import { buildEnvironment, buildDock, buildBuoy } from './environment3d.js';
+import { buildEnvironment, buildDock, buildBuoy, buildBuoyGlow } from './environment3d.js';
 import { createVr } from './vr.js';
 import { D2R, KN, clamp } from '../util/math.js';
 
@@ -131,16 +131,23 @@ export function createScene3D(canvas, course) {
     courseGroup = new THREE.Group();
     const o = route.obj;
     courseGroup.add(buildDock(o, course));
-    buoyMeshes = [];
+    buoyMeshes = []; glows.length = 0;
     for (const b of o.buoys) {
       const m = buildBuoy(Math.max(b.r, 0.3), b.red ? '#e2402f' : '#f4efe6');
       m.position.copy(V(b.p[0], b.p[1], 0.05)); courseGroup.add(m); buoyMeshes.push(m);
+      addGlow(m, Math.max(b.r, 0.3), b.red ? '#ff5a46' : '#9fe8ff');
     }
     const mob = buildBuoy(Math.max(o.mobR, 0.25), '#f07a35');
     mob.position.copy(V(o.M[0], o.M[1], 0.05)); courseGroup.add(mob); buoyMeshes.push(mob);
+    addGlow(mob, Math.max(o.mobR, 0.25), '#ff9a4a');
     scene.add(courseGroup);
   }
   let buoyMeshes = [];
+  // 浮球向上光暈（設定可關）
+  const glows = [];
+  let glowOn = true;
+  function addGlow(m, r, color) { const gl = buildBuoyGlow(r, color); gl.visible = glowOn; m.add(gl); glows.push(gl); }
+  function setBuoyGlow(on) { glowOn = !!on; glows.forEach((gl) => { gl.visible = glowOn; }); }
   // 前纜、後纜（白色纜繩）
   // 每條 12 段細圓柱（直徑約 2.5 cm），每幀更新位置
   const ropeMat = std('#efeadb', { roughness: 0.9 });
@@ -301,7 +308,7 @@ export function createScene3D(canvas, course) {
   }
 
   return {
-    update, buildCourse, aimScreenX, resize, vr,
+    update, buildCourse, aimScreenX, resize, vr, setBuoyGlow,
     /** 主迴圈交給 renderer（進入 WebXR 時瀏覽器的 requestAnimationFrame 會停） */
     setLoop(fn) { renderer.setAnimationLoop(fn); },
     setView(v) { look.view = v; look.yawOffset = 0; look.pitchOffset = 0; if (v === 'chase') chaseInit = false; },

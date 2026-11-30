@@ -424,6 +424,42 @@ export function buildDock(o, course) {
   return grp;
 }
 
+/** 浮球光暈貼圖：中間亮、左右淡出，下亮上透明（共用一張） */
+let beamTex = null;
+function getBeamTexture() {
+  if (beamTex) return beamTex;
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 128;
+  const g = c.getContext('2d');
+  const img = g.createImageData(64, 128);
+  for (let y = 0; y < 128; y++) {
+    const up = 1 - y / 127;                       // 0＝底、1＝頂（canvas 由上往下）
+    const fy = Math.pow(1 - up, 1.6) * (up < 0.04 ? up / 0.04 : 1);
+    for (let x = 0; x < 64; x++) {
+      const dx = (x - 31.5) / 32;
+      const fx = Math.exp(-dx * dx * 6);
+      const i = (y * 64 + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+      img.data[i + 3] = Math.round(255 * fx * fy);
+    }
+  }
+  g.putImageData(img, 0, 0);
+  beamTex = new THREE.CanvasTexture(c);
+  return beamTex;
+}
+
+/**
+ * 浮球向上光暈：從浮球往上 h 公尺、永遠面向鏡頭的柔和光柱，遠處也看得出浮球大致位置（練習輔助）
+ */
+export function buildBuoyGlow(r, color, h = 10) {
+  const mat = new THREE.SpriteMaterial({ color, map: getBeamTexture(), transparent: true, opacity: 0.9, depthWrite: false, fog: false });
+  const beam = new THREE.Sprite(mat);
+  beam.center.set(0.5, 0);
+  beam.scale.set(Math.max(r * 7, 2.6), h, 1);
+  beam.renderOrder = 2;
+  return beam;
+}
+
 /** 浮球：白色（或紅色）圓球加頂部小提把 */
 export function buildBuoy(r, color) {
   const g = new THREE.Group();
