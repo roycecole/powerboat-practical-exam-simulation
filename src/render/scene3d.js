@@ -5,7 +5,6 @@
 
 import * as THREE from 'three';
 import { buildBoat } from './boatModel.js';
-import { groundVelocity } from '../physics/vessel.js';
 import { buildEnvironment, buildDock, buildBuoy } from './environment3d.js';
 import { createVr } from './vr.js';
 import { D2R, KN, clamp } from '../util/math.js';
@@ -248,8 +247,6 @@ export function createScene3D(canvas, course) {
     boatParts.outboard.rotation.y = world.last.rudder;
     if (t - lastTach > 0.1) {
       lastTach = t; boatParts.tach.draw(engine.rpm);
-      const vg = world.moored ? [0, 0] : groundVelocity(world.vessel, world.last.current);
-      boatParts.speedo.draw(Math.hypot(vg[0], vg[1]) / 0.5144);
     }
 
     // VR：頭部固定在駕駛座眼睛位置
