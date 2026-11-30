@@ -7,6 +7,7 @@ import { metrics, toLocal, bearing, distP } from '../exam/geo.js';
 import { expectedSay, callout, poleAttempt } from '../exam/exam.js';
 import { poleReach } from '../exam/items.js';
 import { rpmForSpeed } from '../physics/speed.js';
+import { turnLead, holdWheel } from '../course/turnShape.js';
 
 export function createAutopilot() {
   return { active: false, serial: -1, ph: '', t: 0, tPh: 0, v: {}, idx: 0, want: { gear: 'N', rpm: 0 }, sayKey: '', saySince: 0 };
@@ -36,12 +37,31 @@ function ahead(pts, i, dist) {
   const extra = dist - d;
   return [b[0] + (b[0] - a[0]) / l * extra, b[1] + (b[1] - a[1]) / l * extra];
 }
+/**
+ * 循跡（前進）：看前方一小段路線的方向（補償轉舵延遲）＋橫向偏差修正（Stanley），加角速度阻尼。
+ * 比純追蹤（pure pursuit）在彎道少落後，無風無流時能貼著理想路線走。
+ */
+function track(ap, w, pts, M, { preview = 1.3, k = 0.7, gain = 6, damp = 0.22, maxCorr = 35 } = {}) {
+  const s = w.vessel;
+  ap.idx = nearest(pts, M.pos, ap.idx);
+  const i = ap.idx, a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+  const tH = bearing(a, b), n = sv(tH);
+  const e = (M.pos[0] - pts[i][0]) * n[0] + (M.pos[1] - pts[i][1]) * n[1];      // 偏右舷為正
+  const pv = Math.max(2, M.sog * preview);
+  const p1 = ahead(pts, i, pv), p2 = ahead(pts, i, pv + 3);
+  const hPath = bearing(p1, p2);
+  // 低速時橫向修正放緩（分母至少用 4 m/s），舵量也限制，起步不會左右甩
+  const hT = norm(hPath - clamp(Math.atan2(k * e, Math.max(4, M.sog)) * R2D, -maxCorr, maxCorr));
+  const lim = M.sogKn < 8 ? 1.5 : 3;
+  steer(w, clamp(angleDiff(s.h, hT) / gain - damp * s.r * R2D, -lim, lim));
+  return { remain: remaining(pts, i), e };
+}
 function remaining(pts, i) { let d = 0; for (let k = i; k < pts.length - 1; k++) d += distP(pts[k], pts[k + 1]); return d; }
 
 // ---------- 操控工具 ----------
 const steer = (w, turns) => { w.controls.wheelTarget = clamp(turns, -w.boat.wheelTurns, w.boat.wheelTurns); };
 const fwdWheel = (w, targetH) => clamp(angleDiff(w.vessel.h, targetH) / 9 - 0.14 * w.vessel.r * R2D, -3, 3);
-const revWheel = (w, targetMotionH) => clamp(-angleDiff(norm(w.vessel.h + 180), targetMotionH) / 11 + 0.12 * w.vessel.r * R2D, -3, 3);
+const revWheel = (w, targetMotionH, damp = 0.12) => clamp(-angleDiff(norm(w.vessel.h + 180), targetMotionH) / 11 + damp * w.vessel.r * R2D, -3, 3);
 
 function follow(ap, w, pts, { reverse = false, look = 8 } = {}) {
   const s = w.vessel, f = fv(s.h), L = w.boat.L;
@@ -66,8 +86,9 @@ const go = (ap, gear, rpm = 0) => { ap.want = { gear, rpm }; };
 /** 定速：依對地速度修正油門（考試一律 18 節，直線加速 24 節） */
 function holdSpeed(ap, w, kn, M) {
   const err = kn - M.sogKn;
-  ap.spdI = clamp((ap.spdI || 0) + err * 60 / 120, -1500, 1500);
-  go(ap, 'D', clamp(rpmForSpeed(w.boat, kn) + 120 * err + ap.spdI, w.boat.idleRpm, w.boat.maxRpm));
+  // 防積分飽和：差很多時（加速、減速中）不累積
+  if (Math.abs(err) < 2.5) ap.spdI = clamp((ap.spdI || 0) + err * 60 / 120, -1500, 1500);
+  go(ap, 'D', clamp(rpmForSpeed(w.boat, kn) + (err > 0 ? 300 : 120) * err + ap.spdI, w.boat.idleRpm, w.boat.maxRpm)); // 轉彎掉速後要快點補回 18 節
 }
 export const EXAM_KN = 18;
 const phase = (ap, ph) => { ap.ph = ph; ap.tPh = ap.t; };
@@ -77,7 +98,7 @@ const stepIdxOf = (ex, id) => ex.cur.steps.findIndex((s) => s.id === id);
 export function updateAutopilot(ap, w, ex, dt) {
   if (!ap.active || !ex.cur || ex.ended) { if (!ap.active) w.controls.wheelTarget = null; return; }
   const it = ex.cur;
-  if (it.serial !== ap.serial) { ap.serial = it.serial; ap.v = {}; ap.idx = 0; phase(ap, 'start'); }
+  if (it.serial !== ap.serial) { ap.serial = it.serial; ap.v = {}; ap.idx = 0; ap.spdI = 0; phase(ap, 'start'); }
   ap.t += dt;
   autoSay(ap, w, ex);
   const M = metrics(w);
@@ -139,11 +160,11 @@ const HANDLERS = {
     } else if (ap.ph === 'turn') {
       go(ap, 'R', 1800); steer(w, shore * 3);
       // 船頭還在轉：提早回舵（轉得越快越早回），避免擺過頭
-      if (M.dockAngle <= 4 + 2.5 * Math.abs(w.vessel.r * R2D)) { phase(ap, 'straight'); ap.idx = 0; }
+      if (M.dockAngle <= 4 + 4 * Math.abs(w.vessel.r * R2D)) { phase(ap, 'straight'); ap.idx = 0; }
     } else if (ap.ph === 'straight') {
       // 回正後船頭與碼頭平行，繼續直線倒車
       go(ap, 'R', 1800);
-      steer(w, revWheel(w, norm(w.route.obj.hB + 180)));
+      steer(w, revWheel(w, norm(w.route.obj.hB + 180), 0.32));
     }
   },
 
@@ -157,7 +178,7 @@ const HANDLERS = {
     const eDot = M.vg[0] * sB[0] + M.vg[1] * sB[1];
     // 倒退方向＝船尾看出去的最高大樓方向，再加上橫向偏差的小修正
     const toTower = bearing(M.stern, o.tower);
-    const want = norm(toTower + clamp(2 * e + 5 * eDot, -12, 12));
+    const want = norm(toTower + clamp(1.2 * e + 4 * eDot, -6, 6));
     const remain = (M.pos[0] - o.back[0]) * fB[0] + (M.pos[1] - o.back[1]) * fB[1]; // 還要倒退多遠
     const astern = -(M.vg[0] * fB[0] + M.vg[1] * fB[1]);                              // 往後退的速度
     if (v.stopping || (remain < 4 + 4 * astern && astern > 0.3)) {
@@ -169,16 +190,18 @@ const HANDLERS = {
     }
     if (remain > 24) go(ap, 'R', 1800);
     else go(ap, 'R', 1200); // 接近後退點仍保持一點油，舵才有效
-    // 倒車時舵效強：角速度阻尼加大避免左右擺
-    steer(w, clamp(-angleDiff(norm(w.vessel.h + 180), want) / 11 + 0.32 * w.vessel.r * R2D, -3, 3));
+    // 倒車時舵效強：角速度阻尼加大避免左右擺；有風時加積分，把船尾一直拉回大樓
+    const hErr = angleDiff(norm(w.vessel.h + 180), want);
+    v.hI = clamp((v.hI || 0) + hErr / 120, -30, 30);
+    steer(w, clamp(-hErr / 11 - 0.03 * v.hI + 0.32 * w.vessel.r * R2D, -3, 3));
   },
 
   // 3 S 型
   3(ap, w, ex, M) {
     const pts = (ap.v.pts ||= segPts(w.route, 3));
-    // 約 4.5 節（對水）繞 S；看前方距離隨速度加長，減少過頭
-    holdSpeed(ap, w, EXAM_KN, M);
-    follow(ap, w, pts, { look: 5 + 1.2 * M.sog });
+    // 從後退點起步：慢慢加到 18 節（不要一下子全油門甩出去），之後定速 18 節沿理想路線
+    holdSpeed(ap, w, Math.min(EXAM_KN, 4 + 0.3 * ex.cur.dist), M);
+    track(ap, w, pts, M);
   },
 
   // 4、5 90 度轉向
@@ -224,12 +247,12 @@ const HANDLERS = {
       // 考官說科目完成：立刻收油到空檔，降到約 18 節再掛回 18 節轉速
       if (M.sogKn <= 18.5) v.at18 = true;
       if (v.at18) holdSpeed(ap, w, EXAM_KN, M); else go(ap, 'N');
-      if (follow(ap, w, v.decel, { look: 25 }) < 6) { phase(ap, 'uturn'); ap.idx = 0; }
+      if (track(ap, w, v.decel, M).remain < 6) { phase(ap, 'uturn'); ap.idx = 0; }
     } else if (ap.ph === 'uturn') {
       // 迴轉後段收油，出彎就慢下來準備接近
       const left = Math.abs(angleDiff(w.vessel.h, o.hA));
-      go(ap, left < 70 ? 'N' : 'D', rpm18);
-      if (follow(ap, w, v.arc, { look: 16 }) < 12) { phase(ap, 'approach'); ap.idx = 0; }
+      if (left < 70) go(ap, 'N'); else holdSpeed(ap, w, EXAM_KN, M);
+      if (track(ap, w, v.arc, M).remain < 12) { phase(ap, 'approach'); ap.idx = 0; }
     } else if (ap.ph === 'approach' || ap.ph === 'creep') {
       // 沿著「頂流、球放右舷」的接近線：視線導引（看前方 10 m＋）＋積分修正。
       // 遠處 D 約 4 節，最後 30 m 一直掛 D 怠速（保持舵效、速度可預期），到煞車距離就倒車停。
@@ -403,28 +426,34 @@ const HANDLERS = {
 };
 
 function turnHandler(ap, w, ex, M, key, straightFirst) {
-  const o = w.route.obj, target = o[key], sign = w.route.m, v = ap.v;
-  const prevH = key === 'turn1H' ? w.route.items[4].segs[0].poses[0].h : o.turn1H;
+  // 90 度轉向（18 節）：沿理想路線的直線前進，到轉彎起點開始打舵、打到滿舵，
+  // 接近新航向依角速度提早回舵、保持新航向（油門固定）。理想航跡就是用同樣的方式算出來的。
+  const r = w.route, o = r.obj, target = o[key], sign = r.m, v = ap.v, id = ex.cur.id;
   const lockIdx = stepIdxOf(ex, 'fullLock');
-  if (ap.ph === 'start') phase(ap, 'approach');
-  holdSpeed(ap, w, EXAM_KN, M);
+  if (ap.ph === 'start') {
+    phase(ap, 'approach');
+    v.line = segPts(r, id, 0, 1);
+    const arc = r.items[id].segs[1].poses;
+    v.arc0 = [arc[0].x, arc[0].y];
+  }
   if (ap.ph === 'approach') {
-    steer(w, fwdWheel(w, prevH));
+    holdSpeed(ap, w, EXAM_KN, M);
+    track(ap, w, v.line, M);
+    const fL = fv(bearing(v.line[0], v.line[v.line.length - 1]));
+    const toArc = (v.arc0[0] - M.pos[0]) * fL[0] + (v.arc0[1] - M.pos[1]) * fL[1];
     const ready = ex.cur.stepIdx >= lockIdx;
-    const far = straightFirst ? ex.cur.dist >= 6 : ap.t - ap.tPh > 0.8;
-    // 安全：快到對岸就不再等，直接轉
-    const nearBank = w.vessel.y > o.bankFarY - 45;
-    // 18 節再轉（從靜止開始練單科時先加速）
-    const steady = Math.abs(angleDiff(w.vessel.h, prevH)) < 15 && Math.abs(w.vessel.r * R2D) < 8;
-    if (ready && ((far && steady && M.sogKn >= EXAM_KN - 2.5) || nearBank)) phase(ap, 'turn');
-  } else if (ap.ph === 'turn') {
+    if ((ready && toArc <= 0) || toArc < -8 || w.vessel.y > o.bankFarY - 40) { phase(ap, 'turn'); v.rpmT = w.engine.rpm; }
+    return;
+  }
+  go(ap, 'D', v.rpmT);
+  const rDeg = w.vessel.r * R2D;
+  if (ap.ph === 'turn') {
     steer(w, sign * 3);
     if (Math.abs(w.controls.wheel) >= 2.95) v.full = true; // 一定要先轉到滿舵
-    // 18 節轉得快：依角速度提早回舵（舵輪回正要 1–2 秒）
-    const lead = 4 + 1.45 * Math.abs(w.vessel.r * R2D);
-    if (v.full && Math.abs(angleDiff(w.vessel.h, target)) <= lead) phase(ap, 'ease');
+    if (v.full && Math.abs(angleDiff(w.vessel.h, target)) <= turnLead(rDeg)) phase(ap, 'ease');
   } else {
-    steer(w, fwdWheel(w, target));
+    steer(w, holdWheel(w.vessel.h, target, rDeg));
+    // 理想航跡在航向差 4° 內結束：之後就恢復定速 18 節
+    if (Math.abs(angleDiff(w.vessel.h, target)) < 5) holdSpeed(ap, w, EXAM_KN, M);
   }
-  v.last = M;
 }

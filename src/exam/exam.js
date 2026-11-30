@@ -193,7 +193,8 @@ function finishItem(ex, w, c) {
     endExam(ex, w);
   } else {
     ex.phase = 'between';
-    ex.nextAt = ex.t + (it.id === 6 ? 0 : 1.2); // 直線加速完成後要立刻自己減速
+    // 直線加速完成後要立刻自己減速；兩次 90 度轉向之間船還在 18 節前進，緊接著下一科
+    ex.nextAt = ex.t + (it.id === 6 ? 0 : it.id === 4 ? 0.3 : 1.2);
     if (it.id === 6) beginItem(ex, w, 7);
   }
 }

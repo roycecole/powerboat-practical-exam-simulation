@@ -125,7 +125,7 @@ export const ITEMS = [
       }
       v.prevX = c.s.x;
     },
-    done: (c) => c.it.v.n >= 3 && (c.s.x - c.o.buoys[2].p[0]) * -c.m >= 25 && (parallel(c, 8) || (c.s.x - c.o.buoys[2].p[0]) * -c.m >= 45), // 過第 3 顆後恢復平行才算完成
+    done: (c) => c.it.v.n >= 3 && (c.s.x - c.o.buoys[2].p[0]) * -c.m >= 25 && (parallel(c, 10) || (c.s.x - c.o.buoys[2].p[0]) * -c.m >= 35), // 過第 3 顆後恢復平行才算完成
   },
 
   // 4 90 度轉向（一）
@@ -229,7 +229,7 @@ function turnItem(key, straightFirst) {
   return {
     start(c) { c.it.v.full = false; c.it.v.over = 0; c.it.v.hold = 0; },
     steps: {
-      ...(straightFirst ? { straight: (c) => c.it.dist >= 8 } : {}),
+      ...(straightFirst ? { straight: (c) => c.it.dist >= 5 } : {}),
       callTurn: () => true,
       fullLock: (c) => c.wheel * c.turnSign >= 2.9,
       ease: (c) => absErr(c.s.h, c.o[key]) <= 25,
@@ -247,6 +247,6 @@ function turnItem(key, straightFirst) {
       if (!c.it.v.full) c.pen(2, '沒有轉到滿舵', 'full');
       if (c.it.v.over > 15) c.pen(3, `轉過頭 ${Math.round(c.it.v.over)}°`, 'over');
     },
-    done: (c) => c.it.v.full && c.it.v.hold >= 1.2,
+    done: (c) => c.it.v.full && c.it.v.hold >= 0.8,
   };
 }

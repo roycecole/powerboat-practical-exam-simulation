@@ -1,7 +1,7 @@
 // 美堤碼頭周邊場景（依現場照片）。
 // 座標：Three.js X＝場地 x（下游）、Y＝高度、Z＝−場地 y（場地 y 由碼頭指向南岸）。
 // 北岸（碼頭側，y<0）：階梯式混凝土護岸、藍灰色短柱與繩索、草坡、路燈；奶油色中高層住宅（綠色屋頂）與大直高樓。
-// 南岸（y>146）：混凝土護腳、草皮堤防與彩繪矮牆、橘色護欄、高爾夫練習場網、路燈、高架道路。
+// 南岸（y>175）：混凝土護腳、草皮堤防與彩繪矮牆、橘色護欄、高爾夫練習場網、路燈、高架道路。
 // 下游 x≈900 大直橋（白色斜拱、白色鋼索）；更遠處劍潭山上的圓山大飯店；航道兩端轉彎處各有一棟最高大樓（倒車、加速對準用）。
 
 import * as THREE from 'three';
@@ -68,7 +68,7 @@ function cloudTex() {
 export function buildEnvironment(scene, course) {
   const LM = course.landmarks || {};
   const END = LM.riverEndX ?? 2050;
-  const far = course.bankFarY ?? 146, near = course.bankNearY ?? -4.5;
+  const far = course.bankFarY ?? 175, near = course.bankNearY ?? -4.5;
   const r = rng(42);
   const concrete = std('#b9b6ab'), concreteDark = std('#7d796e'), concreteLight = std('#cfccc2');
   const grass = std('#7ea463'), grassDark = std('#6a8f52'), road = std('#8f949a'), asphalt = std('#6c7177');

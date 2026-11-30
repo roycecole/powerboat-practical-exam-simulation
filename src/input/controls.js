@@ -7,7 +7,7 @@ export const LEVER = { N: 0.1, IDLE: 0.25 }; // |p|<0.1 空檔；0.1–0.25 怠�
 export const WHEEL_RATE = 1.0;   // 鍵盤轉舵速度（圈/秒），接近雙手交替轉舵
 export const CENTER_RATE = 1.5;  // 回正速度（圈/秒）
 export const RPM_STEP = 100;
-export const AP_WHEEL_RATE = 1.6; // 自動駕駛轉舵速度（圈/秒），接近熟練駕駛
+export const AP_WHEEL_RATE = 2.2; // 自動駕駛轉舵速度（圈/秒），接近熟練駕駛
 
 export function createControls() {
   return {

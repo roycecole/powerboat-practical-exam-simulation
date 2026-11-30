@@ -2,6 +2,7 @@
 // 'ebb'＝左靠・退潮版面（船頭朝 −x 上游）；'flood'＝右靠・漲潮版面（對 x=0 鏡像）。
 // 人員收救的搜救球永遠放在右舷（不隨鏡像），因為收救人員固定在右舷船尾。
 
+import { turnShape, placeTurn } from './turnShape.js';
 import { norm, fv, sv, add, sub, mul, hdg, dist } from '../util/math.js';
 
 function catmull(pts, n) {
@@ -118,29 +119,34 @@ export function buildRoute(tide, boat, C) {
   i3.done = pose(P(-130, yS), hB); i3.doneText = '通過第 3 顆浮球、恢復平行直線';
 
   // 4、5 兩次 90 度轉向（18 節，轉彎半徑約 C.turnRadius）
-  const TR = C.turnRadius ?? 18;
+  // 90 度轉向的理想航跡：用物理引擎在無風無流、18 節實際轉一次得到（自動示範用同樣的方式轉）
+  const shape = turnShape(boat, 18);
+  const toWorld = (p) => ({ x: m * p.x, y: p.y, h: H(p.h) });          // 退潮基準座標 → 目前潮汐
+  const tx = -160; // 出 S 後直線約 30 m 再轉（先喊「90 度」「滿舵」）
   const i4 = item(4, '口訣');
-  seg(i4, 'fwd', posesFromPath(line(P(-130, yS), P(-142, yS), 4), 'fwd'), 9);
-  const a4 = arcTurn(P(-142, yS + TR), TR, H(270), m * 90); seg(i4, 'fwd', a4, 6);
-  cp(i4, P(-134, yS), `喊「${turnR} 90 度」`); cp(i4, P(-142, yS), `喊「${turnR}滿舵」，轉滿 3 圈`);
-  cp(i4, [a4[a4.length - 5].x, a4[a4.length - 5].y], '接近新航向，提前回舵');
+  seg(i4, 'fwd', posesFromPath(line(P(-130, yS), P(tx, yS), 8), 'fwd'), 9);
+  const a4b = placeTurn(shape, [tx, yS], 270, 1), a4 = a4b.map(toWorld); seg(i4, 'fwd', a4, 6);
+  const e4 = a4b[a4b.length - 1];
+  cp(i4, P(tx + 14, yS), `喊「${turnR} 90 度」`); cp(i4, P(tx, yS), `喊「${turnR}滿舵」，轉滿 3 圈`);
+  cp(i4, [a4[Math.floor(a4.length * 0.55)].x, a4[Math.floor(a4.length * 0.55)].y], '接近新航向，提前回舵');
   cp(i4, [a4[a4.length - 1].x, a4[a4.length - 1].y], '喊「90 度到」');
   i4.done = a4[a4.length - 1]; i4.doneText = '航向轉到位（±5°）、舵回正';
 
   const i5 = item(5, '口訣');
-  const t5y0 = yS + TR, t5y1 = t5y0 + 12;
-  seg(i5, 'fwd', posesFromPath(line(P(-142 - TR, t5y0), P(-142 - TR, t5y1), 6), 'fwd'), 9);
-  const a5 = arcTurn(P(-142, t5y1), TR, H(0), m * 90); seg(i5, 'fwd', a5, 6);
-  cp(i5, P(-142 - TR, t5y0 + 6), `喊「${turnR} 90 度」`); cp(i5, P(-142 - TR, t5y1), `喊「${turnR}滿舵」，轉滿 3 圈`);
-  cp(i5, [a5[a5.length - 5].x, a5[a5.length - 5].y], '接近新航向，提前回舵');
+  const s5 = [e4.x, e4.y + 36];   // 兩次轉向之間直線約 36 m：第一次轉完穩住、考官宣布、直線 5 m、喊完「90 度」「滿舵」再轉
+  seg(i5, 'fwd', posesFromPath(line(P(e4.x, e4.y), P(s5[0], s5[1]), 8), 'fwd'), 9);
+  const a5b = placeTurn(shape, s5, 0, 1), a5 = a5b.map(toWorld); seg(i5, 'fwd', a5, 6);
+  const e5 = a5b[a5b.length - 1];
+  cp(i5, P(e4.x, e4.y + 26), `喊「${turnR} 90 度」`); cp(i5, P(s5[0], s5[1]), `喊「${turnR}滿舵」，轉滿 3 圈`);
+  cp(i5, [a5[Math.floor(a5.length * 0.55)].x, a5[Math.floor(a5.length * 0.55)].y], '接近新航向，提前回舵');
   cp(i5, [a5[a5.length - 1].x, a5[a5.length - 1].y], '喊「90 度到」');
   i5.done = a5[a5.length - 1]; i5.doneText = '航向轉到位（±5°）、舵回正';
 
   // 6 直線加速：航道就在第二次 90 度轉完的那條線上
   const i6 = item(6, '口訣');
-  const AY = t5y1 + TR, a6e = P(C.mobX, AY);
-  seg(i6, 'fwd', posesFromPath(line(P(-142, AY), a6e, 40), 'fwd'), 34);
-  cp(i6, P(-130, AY), '喊「直線加速」'); cp(i6, P(-100, AY), '船頭對準最高大樓，對準了才加速');
+  const AY = e5.y, a6e = P(C.mobX, AY);
+  seg(i6, 'fwd', posesFromPath(line(P(e5.x, AY), a6e, 40), 'fwd'), 34);
+  cp(i6, P(e5.x + 12, AY), '喊「直線加速」'); cp(i6, P(e5.x + 40, AY), '船頭對準最高大樓，對準了才加速');
   cp(i6, P(40, AY), `加速並維持約 ${boat.vAccelKn} 節`); cp(i6, a6e, '經過搜救球：考官說「科目完成」');
   i6.done = pose(a6e, H(90)); i6.doneText = '船身經過搜救球正橫';
 
@@ -212,7 +218,7 @@ export function buildRoute(tide, boat, C) {
       dock: { x0: Math.min(m * C.dock.x0, m * C.dock.x1), x1: Math.max(m * C.dock.x0, m * C.dock.x1), width: C.dock.width },
       bankNearY: C.bankNearY, bankFarY: C.bankFarY, E1: [E1.x, E1.y], accelY: AY,
       hA, stopC, uR: C.uturnR, hD, lS, cA, hB,
-      turn1H: a4[a4.length - 1].h, turn2H: a5[a5.length - 1].h, accelH: H(90),
+      turn1H: H(0), turn2H: H(90), accelH: H(90),
       // 最高大樓：直線倒車回頭對準、直線加速向前對準，取航道延長方向上的那一棟
       tower: (() => { const L = C.landmarks || {}; const t = m === 1 ? L.towerDown : L.towerUp; return t ? [t.x, t.y] : [m * 2400, 20]; })(),
       frames: (C.yellowFrames || []).map((f) => ({ x: m * f.x, kind: f.kind })), gangwayX: m * (C.gangwayX ?? 0),
