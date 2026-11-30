@@ -13,6 +13,7 @@ export const TUNING = {
   thrustLin: 0.12,    // 推力曲線（怠速以上）的線性成分
   idleKn: 7.5,        // 怠速進檔（D／R、不加油）的穩定船速（節）；boats.json 可用 idleKn 個別設定
   offPlaneK: 2.2,     // 收油「坐水」：推力撐不住目前船速時多出的減速度 = K ×（船速 − 怠速船速），1/s
+  neutralDragK: 0.25, // 數位控制、空檔時螺旋槳不轉、船尾頂水的額外阻力（減速度 = K × 船速，1/s）：7–8 節空檔約 1.5 個船身就停
   offPlaneMax: 4.5,   // 坐水減速度上限（m/s²）：18 節收到怠速，約 1.5 個船身內掉到 7–8 節
   revDragK: 3.0,      // 倒車時縱向阻力倍數（船尾頂水）
   revThrustEff: 0.6,  // 倒車推力效率
@@ -99,6 +100,8 @@ export function forces(boat, s, engine, rudderRad, windWorld, currentWorld) {
 
   // 船體阻力
   X -= u >= 0 ? (h.a * u + h.b * u * u) : (h.a * 2 * u - h.b * T.revDragK * u * u);
+  // 空檔：額外阻力，滑不遠
+  if (engine.gear === 'N') X -= h.mx * T.neutralDragK * u;
   // 收油坐水：高速時推力撐不住目前船速（收到怠速、空檔、倒車），船尾坐下去、船頭壓水，阻力暴增，
   // 很快掉回怠速船速；推力夠（定速、加速、轉彎掉速）時不作用
   if (u > h.Vi) {

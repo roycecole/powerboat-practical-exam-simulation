@@ -122,10 +122,26 @@ function slowCommand(ap, b, want) {
   return { gear: want.gear, rpm: 0 };
 }
 const GLIDE_ARRIVE = 1.0, OFF_K = 1.5; // 滑到碼頭時約 1 m/s（還有舵效）；越快越早打離岸舵
+/** 倒退中空檔滑行距離（m）：倒退時船尾頂水，阻力大 */
+function glideDistRev(b, u0, u1 = 0.15) {
+  const h = b.hydro; let u = u0, d = 0;
+  for (let i = 0; i < 2000 && u > u1; i++) { d += u * 0.1; u -= ((2 * h.a * u + (h.b * TUNING.revDragK + h.airX) * u * u) / h.mx + TUNING.neutralDragK * u) * 0.1; }
+  return d;
+}
+/**
+ * 對地空檔滑行距離（m）：沿方向 dir 的對地速度 vg 滑到 u1；有水流時船對水減速、對地還要加上流速
+ * （頂流時對地停得早，順流時滑得遠）
+ */
+function glideGround(w, vg, dir, u1 = 0.2) {
+  const h = w.boat.hydro, cur = w.last?.current ?? [0, 0], c = cur[0] * dir[0] + cur[1] * dir[1];
+  let uw = vg - c, d = 0;
+  for (let i = 0; i < 3000 && uw + c > u1 && uw > 0; i++) { d += (uw + c) * 0.1; uw -= ((h.a * uw + (h.b + h.airX) * uw * uw) / h.mx + TUNING.neutralDragK * uw) * 0.1; }
+  return d;
+}
 /** 空檔滑行距離（m）：前進速度 u0 滑到 u1（m/s），無風無流 */
 function glideDist(b, u0, u1 = 0.5) {
   const h = b.hydro; let u = u0, d = 0;
-  for (let i = 0; i < 2000 && u > u1; i++) { d += u * 0.1; u -= (h.a * u + (h.b + h.airX) * u * u) / h.mx * 0.1; }
+  for (let i = 0; i < 2000 && u > u1; i++) { d += u * 0.1; u -= ((h.a * u + (h.b + h.airX) * u * u) / h.mx + TUNING.neutralDragK * u) * 0.1; }
   return d;
 }
 /** 定速：依對地速度修正油門（考試一律 18 節，直線加速 24 節） */
@@ -133,7 +149,8 @@ function holdSpeed(ap, w, kn, M) {
   const err = kn - M.sogKn;
   // 防積分飽和：差很多時（加速、減速中）不累積
   if (Math.abs(err) < 2.5) ap.spdI = clamp((ap.spdI || 0) + err * 60 / 120, -1500, 1500);
-  go(ap, 'D', clamp(rpmForSpeed(w.boat, kn) + (err > 0 ? 300 : 120) * err + ap.spdI, w.boat.idleRpm, w.boat.maxRpm)); // 轉彎掉速後要快點補回 18 節
+  // 數位油門：直接推到這個船速的轉速（不先加滿再收），只用積分補風流與轉彎掉速
+  go(ap, 'D', clamp(rpmForSpeed(w.boat, kn) + ap.spdI, w.boat.idleRpm, w.boat.maxRpm));
 }
 /**
  * 低速定速（靠岸用）：D 檔從怠速起跳，對地前進速度不夠就慢慢加油（風大時才會加上去），太快就收回；
@@ -269,7 +286,7 @@ const HANDLERS = {
     // 倒車時舵效強：角速度阻尼加大避免左右擺；有風時加積分，把船尾一直拉回大樓
     const hErr = angleDiff(norm(w.vessel.h + 180), want);
     // 怠速倒車（約 7–8 節）一路退，算好滑行距離就空檔滑到後退點（倒退時船尾頂水，減速快）
-    if (!v.glide && !v.reGlideT && remain < astern * astern / (2 * 0.45) + 3) v.glide = true;
+    if (!v.glide && !v.reGlideT && remain < glideDistRev(w.boat, astern) + 2) v.glide = true;
     // 空檔滑行時被風流吹偏太多：再掛一次倒檔修正
     if (v.glide && remain > 10 && (Math.abs(e) > 1.8 || Math.abs(hErr) > 12)) { v.glide = false; v.reGlideT = ap.t + 3; }
     if (v.reGlideT && ap.t > v.reGlideT && Math.abs(e) < 1 && Math.abs(hErr) < 6) { v.glide = true; v.reGlideT = 0; }
@@ -281,8 +298,8 @@ const HANDLERS = {
   // 3 S 型
   3(ap, w, ex, M) {
     const pts = (ap.v.pts ||= segPts(w.route, 3));
-    // 從後退點起步：慢慢加到 18 節（不要一下子全油門甩出去），之後定速 18 節沿理想路線
-    holdSpeed(ap, w, Math.min(EXAM_KN, 4 + 0.3 * ex.cur.dist), M);
+    // 從後退點起步：數位油門直接推到 18 節轉速，定速沿理想路線
+    holdSpeed(ap, w, EXAM_KN, M);
     track(ap, w, pts, M);
   },
 
@@ -341,13 +358,23 @@ const HANDLERS = {
       const rel = [M.pos[0] - o.stopC[0], M.pos[1] - o.stopC[1]];
       const d = -(rel[0] * fA[0] + rel[1] * fA[1]);   // 沿接近線還剩多遠
       // 偏右舷為正；目標線往球靠 0.8 m（倒車煞停時船會往外偏），橫風把船吹向球（右舷）時改成離球遠一點
-      const e = rel[0] * sA[0] + rel[1] * sA[1] - clamp(0.8 - 0.3 * crossWind(w, sA), -1.5, 0.8);
+      // 遠處沿接近線；離停點 50 m 內慢慢改成直接看球：讓球在右舷船邊外約 1 m（竿子碰得到、又不會碰到船）
+      const eLine = rel[0] * sA[0] + rel[1] * sA[1];
+      const ballLat = (o.M[0] - M.pos[0]) * sA[0] + (o.M[1] - M.pos[1]) * sA[1];
+      const eBall = (b.B / 2 + 1.0) - ballLat;                       // 正：船太靠右（球太近）
+      const mix = clamp((50 - d) / 20, 0, 1); // 50 m 起慢慢移過去（高速時移 2 m 很平順）
+      const e = eLine * (1 - mix) + eBall * mix;
       if (d < 45 && Math.abs(e) < 4) v.ei = clamp((v.ei || 0) * (1 - 0.05 * dt) + e * dt, -20, 20);
       const look = 10 + 2 * M.sog;
       const eDot = M.vg[0] * sA[0] + M.vg[1] * sA[1];  // 橫向速度：提前收舵，避免來回過頭
       const lim = d < 20 ? 25 : 60;
       let hT = norm(o.hA - clamp(Math.atan2(e + 5 * eDot + 0.1 * (v.ei || 0), look) * R2D, -lim, lim));
-      // 球在船頭前方（2.5 m 以上）、而且太靠船中線：船頭往左偏開；球已經在旁邊就不偏（船尾會甩上球）
+      // 50 m 內：直接開向「球左邊、船邊外約 0.6 m」那一點的前方（純追蹤，高速也穩），船停下時球剛好在右舷
+      if (d < 50 && d > 3) {
+        const side = b.B / 2 + 0.6, ahead = b.L / 6 + 0.6 + 6; // 船邊外 0.6 m（停下時會被流推開一點）
+        const aimP = [o.M[0] - sA[0] * side + fA[0] * ahead, o.M[1] - sA[1] * side + fA[1] * ahead];
+        hT = bearing(M.pos, aimP);
+      }      // 球在船頭前方（2.5 m 以上）、而且太靠船中線：船頭往左偏開；球已經在旁邊就不偏（船尾會甩上球）
       const lb = toLocal(w.vessel, o.M), minSide = b.B / 2 + 1.0;
       if (lb.fwd > 2.5 && lb.fwd < 20 && lb.stbd < minSide) hT = norm(hT - clamp((minSide - lb.stbd) * 10, 0, 25));
       const slow = M.sog < 2;
@@ -372,13 +399,17 @@ const HANDLERS = {
       // 怠速倒車煞停距離（m）：減速度依這艘船的倒車推力與質量（168 約 0.6 m/s²，戰略較重約 0.4）
       const aR = 1.2 * TUNING.revThrustEff * b.hydro.tMax * b.hydro.tiR / b.hydro.mx;
       const rStop = (v2) => (v2 * v2) / (2 * aR) + 1.0;
+      // 數位控制空檔滑不遠：空檔滑到停點後面一點點，再倒車往後退，讓球停在駕駛右手邊
+      const over = 1.5; // 滑過停點的距離（m）
       if (!v.st) v.st = M.sogKn > 12 ? 'fast' : 'D'; // 重來（慢速）就直接怠速進檔接近
-      if (v.st === 'fast' && d < 1.5 * b.L + rStop(4.0) + 4) v.st = 'D';
-      if (v.st === 'D' && M.sogKn <= 8.5 && vb > 0.5 && d < rStop(vb) + 2 * vb + 2) { v.st = 'N'; v.stT = ap.t; }
-      if (v.st === 'N' && vb < 0.5 && d > 3) v.st = 'D'; // 滑不到：再進檔一次
+      if (v.st === 'fast' && d < 1.5 * b.L + glideGround(w, 4.4, fA) + 1) v.st = 'D';
+      // 球不在右舷該在的位置（高速出彎偏掉）：早一點收到 D 檔，慢下來才修得回來
+      if (v.st === 'fast' && lb.fwd > 0 && lb.fwd < 35 && lb.stbd < 1.0) v.st = 'D';
+      if (v.st === 'D' && M.sogKn <= 8.5 && vb > 0.5 && d < glideGround(w, vb, fA) - over) { v.st = 'N'; v.stT = ap.t; }
+      if (v.st === 'N' && vb < 0.3 && d > 4) v.st = 'D'; // 滑不到（頂風頂流）：再進檔一次
       if (v.st === 'fast') holdSpeed(ap, w, EXAM_KN, M); else goSlow(ap, v.st, 0);
-      if (v.st === 'N' && ap.t - v.stT > 0.8 && (d <= rStop(vb) || d < 0.3)) { v.st = null; phase(ap, 'brake'); }
-      if (v.st === 'fast' || v.st === 'D') { if (d < 0.3) { v.st = null; phase(ap, 'brake'); } }
+      if (v.st === 'N' && ap.t - v.stT > 0.8 && (vb < 0.35 || d < -over)) { v.st = null; phase(ap, 'brake'); }
+      if ((v.st === 'fast' || v.st === 'D') && d < -over) { v.st = null; phase(ap, 'brake'); }
       if (d < -3) { v.tries++; v.retryFrom = M.pos; phase(ap, 'retry'); }
     } else if (ap.ph === 'brake') {
       const fA = fv(o.hA), along = M.vg[0] * fA[0] + M.vg[1] * fA[1];
@@ -460,10 +491,13 @@ const HANDLERS = {
       const wide = (w.env?.windKn ?? 0) >= 10 ? 10 : 7; // 風大時離球遠一點
       // 開始繞球就一直繞到球在船後方，不要繞到一半又轉回去（會撞球）
       if (!v.avoid && lb.fwd > -3 && lb.fwd < 30 && Math.abs(lb.stbd) < wide) v.avoid = true;
-      if (v.avoid && lb.fwd < -4) v.avoid = false;
       // 風大時從下風側繞（風把船吹離球，不會吹上去）
       if (v.avoidSide == null) v.avoidSide = (w.env?.windKn ?? 0) >= 10 && crossWind(w, sA) > 0 ? 1 : -1;
-      const aim = v.avoid ? [o.M[0] + v.avoidSide * sA[0] * (wide + 3), o.M[1] + v.avoidSide * sA[1] * (wide + 3)] : P1;
+      // 繞球的目標點：球側邊再往 45° 線起點方向 15 m（點在球旁邊的話會繞著它打轉）
+      const toP1 = [P1[0] - o.M[0], P1[1] - o.M[1]], nP = Math.hypot(toP1[0], toP1[1]) || 1;
+      const avP = [o.M[0] + v.avoidSide * sA[0] * (wide + 3) + toP1[0] / nP * 15, o.M[1] + v.avoidSide * sA[1] * (wide + 3) + toP1[1] / nP * 15];
+      if (v.avoid && (lb.fwd < -4 || distP(M.pos, avP) < 8)) v.avoid = false;
+      const aim = v.avoid ? avP : P1;
       steer(w, fwdWheel(w, bearing(M.pos, aim)));
       const vT = clamp(0.9 + 0.025 * dl, 0.9, 3.2);
       // 風大時怠速走不動：依對地速度補油（離碼頭還遠，可以加油）
@@ -475,7 +509,8 @@ const HANDLERS = {
       v.g = v.tGlide ? 'N' : 'D';
       // 第一次進岸：跟考試一樣保持 18 節開到 45° 線（重來時才用怠速慢慢開）
       // 先怠速離開搜救球（球在後方或 15 m 外）才加到 18 節
-      const ballClear = lb.fwd < -4 || distP(M.pos, o.M) > 15;
+      // 船頭大致對準目標（30° 內）才加速，不然 18 節的迴轉半徑太大，會繞著目標打轉
+      const ballClear = (lb.fwd < -4 || distP(M.pos, o.M) > 15) && Math.abs(angleDiff(w.vessel.h, bearing(M.pos, aim))) < 30;
       if (!v.redone && ballClear) { v.g = 'D'; holdSpeed(ap, w, EXAM_KN, M); } else goSlow(ap, v.redone ? v.g : 'D', ct.rpm);
       // 到了起點附近，或已經在 45° 線上（橫向偏差小）且過了起點，才開始 45° 進岸
       const sD = sv(o.hD), eL = Math.abs((M.pos[0] - o.cA[0]) * sD[0] + (M.pos[1] - o.cA[1]) * sD[1]);
@@ -537,14 +572,16 @@ const HANDLERS = {
       // 之後空檔、倒車煞停（照上面的滑行／倒車邏輯）
       // 順序固定：18 節 → D 檔怠速（坐水，約 1.5 個船身掉到 7–8 節）→ 空檔 → 倒車加油煞到約 1 m/s → 空檔，再打離岸舵
       // 倒車加油（10 m 外可以；考試只限制 10 m 內 D 檔加油）比怠速倒車煞得快，戰略較重要早一點開始
-      const offEst = w.boatKey === 's168' ? 3.5 : 4.0;
+      const offEst = (w.boatKey === 's168' ? 3.5 : 4.0) - 1.5;
       const aRb = 1.35 * TUNING.revThrustEff * b.hydro.tMax * b.hydro.tiR / b.hydro.mx;
       const rDist = (u) => Math.max(0, (u * u - 1) / (2 * aRb));
       const dNow = Math.min(M.dockDist, bd);
       if (v.fast == null) v.fast = !v.redone && M.sogKn > 12 ? 'H' : false;
-      if (v.fast === 'H' && bd < offEst + 1.5 * b.L + rDist(4.3) + 2) v.fast = 'D';
-      if (v.fast === 'D' && M.sog <= 4.4) v.fast = 'N';
-      if (v.fast === 'N' && dNow <= offEst + rDist(M.sog) + 4) v.fast = 'R'; // 煞到 1 m/s 時還留約 4 m 滑進去
+      if (v.fast === 'H' && bd < offEst + 2 + 1.5 * b.L + glideGround(w, 4.3, fD, 1.0) + 2) v.fast = 'D';
+      // 空檔滑不遠：算好滑行距離，空檔滑到打離岸舵的位置時約 1 m/s；還太快才倒車
+      if (v.fast === 'D' && M.sog <= 4.4 && dNow <= offEst + 2 + glideGround(w, M.sog, fD, 1.0)) v.fast = 'N';
+      if (v.fast === 'N' && M.sog <= 1.05) { v.fast = false; v.glide = true; v.rLatch = 2; v.g = 'N'; v.gUntil = ap.t + 1.0; }
+      if (v.fast === 'N' && dNow <= offEst + rDist(M.sog) + 1) v.fast = 'R'; // 煞到 1 m/s 時還留約 4 m 滑進去
       if (v.fast === 'R' && M.sog <= 1.05) { v.fast = false; v.glide = true; v.rLatch = 2; v.g = 'N'; v.gUntil = ap.t + 1.0; }
       if (v.fast === 'H') { holdSpeed(ap, w, EXAM_KN, M); v.g = 'D'; }
       else if (v.fast === 'D' || v.fast === 'N') { goSlow(ap, v.fast, 0); v.g = v.fast; }
@@ -556,7 +593,7 @@ const HANDLERS = {
       else goSlow(ap, v.g, v.g === 'R' ? 1300 : v.g === 'D' ? rpmD : 0);
       // 強風往外吹（碼頭外側 +y）：怠速推力壓不住船頭，45° 一路靠到船頭貼近碼頭，再用倒車把船尾拉進來
       if (v.pivot) { if (M.dockDist <= 0.5) { v.g = null; v.pvD = false; phase(ap, 'pivot'); } return; }
-      const offAt = v.strongOff ? (relaxed ? 2.4 : 1.8) : (w.boatKey === 's168' ? 3.5 : 4.0) + OFF_K * clamp(M.sog - 0.5, 0, 0.9); // 太快時交給倒車先煞
+      const offAt = v.strongOff ? (relaxed ? 1.6 : 1.2) : (w.boatKey === 's168' ? 3.5 : 4.0) - 1.5 + OFF_K * clamp(M.sog - 0.5, 0, 0.9); // 太快時交給倒車先煞
       if (M.dockDist <= offAt) { phase(ap, 'off'); v.h0 = w.vessel.h; }
     } else if (ap.ph === 'pivot') {
       // 強風把船吹離碼頭時的靠法：船頭輕輕頂住碼頭碰墊當支點，D 檔＋離岸舵，
@@ -636,9 +673,11 @@ const HANDLERS = {
       const hT = norm(o.hB + shore * clamp(8 + 6 * M.dockDist, 15, 35)), rD = w.vessel.r * R2D; // 離碼頭越遠切越深
       // 不要越走越快；但船頭偏掉時要有推力舵才有效（順風時空檔也會被吹著走）
       const hE = Math.abs(angleDiff(w.vessel.h, hT));
-      // 進檔一下（約 1 秒）就空檔滑 3 秒，不要一直切換
-      if (!(v.cpT > ap.t - 4)) v.cpT = ap.t;
-      goSlow(ap, ap.t - v.cpT < 1.0 && (M.sog < 0.4 || hE > 10) ? 'D' : 'N', 0);
+      // 進檔推到約 0.45 m/s 就空檔滑，滑到快停了才再推（不要一直切換）
+      if (v.cpIn == null) v.cpIn = true;
+      if (v.cpIn && (M.sog >= 0.45 || ap.t - (v.cpT ?? ap.t) > 2.5)) { v.cpIn = false; v.cpT = ap.t; }
+      else if (!v.cpIn && (M.sog < 0.15 || ap.t - (v.cpT ?? ap.t) > 4)) { v.cpIn = true; v.cpT = ap.t; }
+      goSlow(ap, v.cpIn ? 'D' : 'N', 0);
       steer(w, clamp(angleDiff(w.vessel.h, hT) / 4 - 0.6 * rD, -3, 3));
       if (M.dockDist <= 0.7 || ap.t - ap.tPh > 25) phase(ap, 'pull');
     } else if (ap.ph === 'pull') {

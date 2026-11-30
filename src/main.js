@@ -149,7 +149,7 @@ async function main() {
   bindRange('inWd', $('vWd'), 'windFromDeg', (v) => `${v}°`, (v) => { world.env.windFromDeg = v; });
   bindRange('inWs', $('vWs'), 'windKn', (v) => String(v), (v) => { world.env.windKn = v; });
   bindRange('inWg', $('vWg'), 'gustPct', (v) => String(v), (v) => { world.env.gustPct = v; });
-  const PRESETS = { calm: { currentKn: 0, windKn: 0, gustPct: 0 }, normal: { currentKn: 0.8, windKn: 8, gustPct: 20, windFromDeg: 45 }, ne: { currentKn: 0.8, windKn: 18, gustPct: 35, windFromDeg: 45 } };
+  const PRESETS = { normal: { currentKn: 0.8, windKn: 8, gustPct: 20, windFromDeg: 45 }, ne: { currentKn: 0.8, windKn: 18, gustPct: 35, windFromDeg: 45 } };
   document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => {
     Object.assign(settings, PRESETS[b.dataset.preset]);
     for (const [id, key] of [['inCur', 'currentKn'], ['inWd', 'windFromDeg'], ['inWs', 'windKn'], ['inWg', 'gustPct']]) { $(id).value = settings[key]; $(id).dispatchEvent(new Event('input')); }
@@ -287,7 +287,7 @@ async function main() {
 
   // ---------- 主選單 ----------
   const home = $('home');
-  const homeSel = { mode: settings.mode, env: settings.envPreset };
+  const homeSel = { mode: settings.mode, env: settings.envPreset === 'calm' ? 'normal' : settings.envPreset }; // 已移除「無風無流」
   const paintHome = () => {
     document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === homeSel.mode)));
     document.querySelectorAll('[data-env]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.env === homeSel.env)));

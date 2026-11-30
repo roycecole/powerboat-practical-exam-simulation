@@ -42,11 +42,11 @@ test('預設為右靠・漲潮：泊位船頭朝 +x（下游），碼頭在右�
 });
 
 test('碰撞：以 2 m/s 正面撞碼頭會回報碰撞並停在碼頭外', () => {
-  const w = createWorld({ boats, course, env: { windKn: 0, currentKn: 0 }, startPose: { x: -20, y: 12, h: 180 } }); // 沒有停泊船的那一段碼頭
+  const w = createWorld({ boats, course, env: { windKn: 0, currentKn: 0 }, startPose: { x: -20, y: 7, h: 180 } }); // 沒有停泊船的那一段碼頭（空檔減速快，起點靠近一點）
   w.vessel.u = 2;
   run(w, 8);
   const ev = drainEvents(w).filter((e) => e.type === 'collision');
-  assert.ok(ev.length > 0 && ev[0].target === 'dock' && ev[0].speed > 1.5);
+  assert.ok(ev.length > 0 && ev[0].target === 'dock' && ev[0].speed > 1.2, JSON.stringify(ev[0]));
   assert.ok(w.vessel.y > w.boat.L / 2 - 0.3, `y ${w.vessel.y}`);
 });
 

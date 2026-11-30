@@ -19,8 +19,8 @@
     "windFrontArea": 7,
     "windCE": 0.04,
     "propWalk": 0.05,
-    "rpmTauUp": 0.9,
-    "rpmTauDown": 0.6,
+    "rpmTauUp": 0.3,
+    "rpmTauDown": 0.25,
     "helmEye": {
       "x": 0.6,
       "y": 0.3,
@@ -52,8 +52,8 @@
     "windFrontArea": 5,
     "windCE": 0.08,
     "propWalk": 0.035,
-    "rpmTauUp": 0.7,
-    "rpmTauDown": 0.5,
+    "rpmTauUp": 0.3,
+    "rpmTauDown": 0.25,
     "helmEye": {
       "x": 0.55,
       "y": 0.0,
