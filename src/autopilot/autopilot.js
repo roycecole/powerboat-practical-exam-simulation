@@ -391,7 +391,11 @@ const HANDLERS = {
       if (ap.t - ap.tPh > 1.5 && (M.sog < 0.1 || fwdV < -0.15)) { v.settling = true; phase(ap, 'final'); }
       if (ap.t - ap.tPh > 10) phase(ap, 'final');
     } else if (ap.ph === 'final') {
-      go(ap, 'N'); steer(w, 0);
+      // 已經貼近碼頭但還順著碼頭滑：怠速反向檔把船停住（舵回正），停了再空檔
+      const fB = fv(o.hB), along = M.vg[0] * fB[0] + M.vg[1] * fB[1];
+      if (M.dockDist <= 1.5 && Math.abs(along) > 0.2) go(ap, along > 0 ? 'R' : 'D', 0);
+      else go(ap, 'N');
+      steer(w, 0);
       // 被風吹離碼頭太遠：繞回去重新 45° 進岸
       if (M.dockDist > 6 || !Number.isFinite(M.dockDist)) { v.g = null; v.settling = false; phase(ap, 'redo'); return; }
       if (ap.t - ap.tPh > 0.8) {
@@ -405,14 +409,18 @@ const HANDLERS = {
     } else if (ap.ph === 'creep') {
       // 平行但離碼頭太遠：D 怠速＋向岸舵讓船頭斜向碼頭，再倒車＋向岸舵把船尾拉進來
       // 怠速舵效抵不過風時補一點油（仍在「10 m 內加油」上限以下）
-      go(ap, M.sog > 0.45 ? 'N' : 'D', b.idleRpm + 240); steer(w, shore * 3); // 不要越走越快
-      const bowIn = angleDiff(o.hB, w.vessel.h) * shore > 0;
-      if ((bowIn && M.dockAngle >= 14) || ap.t - ap.tPh > 8 || M.dockDist <= 0.6) phase(ap, 'pull');
+      // 船頭穩定保持朝碼頭約 20°（用舵控制航向、角速度阻尼，避免上一個動作的迴轉把船頭甩出去），
+      // 慢慢開近；船頭快碰到碼頭再倒車把船尾拉進來
+      const hT = norm(o.hB + shore * 20), rD = w.vessel.r * R2D;
+      go(ap, M.sog > 0.4 ? 'N' : 'D', b.idleRpm + 240); // 不要越走越快
+      steer(w, clamp(angleDiff(w.vessel.h, hT) / 4 - 0.6 * rD, -3, 3));
+      if (M.dockDist <= 0.7 || ap.t - ap.tPh > 15) phase(ap, 'pull');
     } else if (ap.ph === 'pull') {
       // 倒車＋向岸舵：船尾被拉向碼頭，船身擺平就空檔
       const fB = fv(o.hB), fwdV = M.vg[0] * fB[0] + M.vg[1] * fB[1];
       go(ap, 'R', 0); steer(w, shore * 3);
-      if (M.dockAngle <= 5 || fwdV < -0.45 || ap.t - ap.tPh > 7) phase(ap, 'final');
+      // 船尾轉進來的角速度越快越早回空檔，避免擺過頭變成船頭朝外
+      if (M.dockAngle <= 5 + 2 * Math.abs(w.vessel.r * R2D) || fwdV < -0.45 || ap.t - ap.tPh > 7) phase(ap, 'final');
     } else if (ap.ph === 'square') {
       // 船身沒擺平：船尾在外 → 倒車＋向岸舵把船尾拉進來；船頭在外 → D 怠速＋向岸舵把船頭帶進來
       const bowOut = angleDiff(o.hB, w.vessel.h) * shore < 0;
