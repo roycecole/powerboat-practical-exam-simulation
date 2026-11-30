@@ -6,6 +6,7 @@
 // 避免破圖：所有面不重疊（不同零件之間至少留 5 mm）、同平面不疊放，搭配對數深度緩衝。
 
 import * as THREE from 'three';
+import { rpmForSpeed } from '../physics/speed.js';
 
 const M = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0.02, ...extra });
 
@@ -55,37 +56,42 @@ function flat(pts, y, mat) {
   return m;
 }
 
-function makeTachTexture() {
+/**
+ * 儀表板指針錶（Canvas 貼圖）。max＝滿刻度、n＝大刻度格數、marks＝[{v, color}] 目標刻度、unit＝錶面下方文字
+ */
+function makeGaugeTexture({ max, n, label = (i) => String(i), marks = [], unit = '' }) {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  const draw = (rpm) => {
+  const a0 = Math.PI * 0.75, span = Math.PI * 1.5;
+  const ang = (v) => a0 + span * Math.min(Math.max(v, 0), max) / max;
+  const draw = (v) => {
     const g = c.getContext('2d'), k = 2;
     g.setTransform(k, 0, 0, k, 0, 0);
     g.fillStyle = '#0c0f12'; g.beginPath(); g.arc(64, 64, 63, 0, Math.PI * 2); g.fill();
     g.strokeStyle = '#c9ced2'; g.lineWidth = 3; g.beginPath(); g.arc(64, 64, 59, 0, Math.PI * 2); g.stroke();
-    const a0 = Math.PI * 0.75, span = Math.PI * 1.5;
-    g.lineWidth = 2; g.font = 'bold 12px sans-serif'; g.textAlign = 'center';
-    for (let i = 0; i <= 7; i++) {
-      const a = a0 + span * i / 7;
-      g.strokeStyle = i >= 6 ? '#e44' : '#eee';
-      g.beginPath(); g.moveTo(64 + Math.cos(a) * 45, 64 + Math.sin(a) * 45); g.lineTo(64 + Math.cos(a) * 56, 64 + Math.sin(a) * 56); g.stroke();
-      g.fillStyle = '#eee'; g.fillText(String(i), 64 + Math.cos(a) * 35, 68 + Math.sin(a) * 35);
+    for (const m of marks) {
+      const a = ang(m.v);
+      g.strokeStyle = m.color; g.lineWidth = 5;
+      g.beginPath(); g.moveTo(64 + Math.cos(a) * 47, 64 + Math.sin(a) * 47); g.lineTo(64 + Math.cos(a) * 58, 64 + Math.sin(a) * 58); g.stroke();
     }
-    // 1800 rpm 黃色記號（口訣：倒車加油 1800）
-    const a18 = a0 + span * 1.8 / 7;
-    g.strokeStyle = '#f5c400'; g.lineWidth = 4;
-    g.beginPath(); g.moveTo(64 + Math.cos(a18) * 49, 64 + Math.sin(a18) * 49); g.lineTo(64 + Math.cos(a18) * 58, 64 + Math.sin(a18) * 58); g.stroke();
-    const a = a0 + span * Math.min(rpm, 7000) / 7000;
+    g.lineWidth = 2; g.font = 'bold 12px sans-serif'; g.textAlign = 'center';
+    for (let i = 0; i <= n; i++) {
+      const a = a0 + span * i / n;
+      g.strokeStyle = '#eee';
+      g.beginPath(); g.moveTo(64 + Math.cos(a) * 45, 64 + Math.sin(a) * 45); g.lineTo(64 + Math.cos(a) * 56, 64 + Math.sin(a) * 56); g.stroke();
+      g.fillStyle = '#eee'; g.fillText(label(i), 64 + Math.cos(a) * 35, 68 + Math.sin(a) * 35);
+    }
+    const a = ang(v);
     g.strokeStyle = '#ff5a3c'; g.lineWidth = 4; g.lineCap = 'round';
     g.beginPath(); g.moveTo(64, 64); g.lineTo(64 + Math.cos(a) * 50, 64 + Math.sin(a) * 50); g.stroke();
     g.fillStyle = '#555'; g.beginPath(); g.arc(64, 64, 6, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#aaa'; g.font = '10px sans-serif'; g.fillText('×1000 rpm', 64, 100);
+    g.fillStyle = '#aaa'; g.font = '10px sans-serif'; g.fillText(unit, 64, 100);
     tex.needsUpdate = true;
   };
-  draw(700);
+  draw(0);
   return { tex, draw };
 }
 
@@ -339,19 +345,29 @@ export function buildBoat(boat, key) {
     g.add(cyl(0.07, 0.07, 0.42, steel, helmX + 0.45, floorY + 0.22, conZ + 0.25, 14));
   }
   // 轉速表：168 在駕駛正前方（對準參考物），戰略在駕駛台右側
-  const tach = makeTachTexture();
-  const tachMesh = new THREE.Mesh(new THREE.CircleGeometry(0.08, 40), new THREE.MeshBasicMaterial({ map: tach.tex }));
+  // 轉速表標出 18 節大約要幾轉（綠）、直線加速（藍）、倒車加油 1800（黃）；時速表在轉速表左邊
+  const r18 = rpmForSpeed(boat, 18), r24 = rpmForSpeed(boat, boat.vAccelKn ?? 24);
+  const tach = makeGaugeTexture({ max: 7000, n: 7, unit: '×1000 rpm',
+    marks: [{ v: r18, color: '#2fd16f' }, { v: r24, color: '#4aa3ff' }, { v: 1800, color: '#f5c400' }] });
+  const speedo = makeGaugeTexture({ max: 40, n: 8, label: (i) => String(i * 5), unit: 'knots',
+    marks: [{ v: 18, color: '#2fd16f' }, { v: 24, color: '#4aa3ff' }] });
   const tachX = isS ? helmX + 0.28 : helmX;
-  tachMesh.position.set(tachX, dashTop + 0.075, conZ - 0.12);
-  tachMesh.rotation.x = -0.75;
-  g.add(tachMesh);
-  const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.084, 0.008, 6, 40), steel);
-  bezel.position.copy(tachMesh.position); bezel.rotation.x = -0.75; g.add(bezel);
-  // 錶殼在錶面正後方（沿錶面法線往後 4 cm），不會擋到錶面
   const nrm = new THREE.Vector3(0, Math.sin(0.75), Math.cos(0.75));
-  const tachBase = cyl(0.088, 0.088, 0.06, black, 0, 0, 0, 24);
-  tachBase.position.copy(tachMesh.position).addScaledVector(nrm, -0.036);
-  tachBase.rotation.x = Math.PI / 2 - 0.75; g.add(tachBase);
+  const dial = (tx, x) => {
+    const face = new THREE.Mesh(new THREE.CircleGeometry(0.08, 40), new THREE.MeshBasicMaterial({ map: tx.tex }));
+    face.position.set(x, dashTop + 0.075, conZ - 0.12);
+    face.rotation.x = -0.75;
+    g.add(face);
+    const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.084, 0.008, 6, 40), steel);
+    bezel.position.copy(face.position); bezel.rotation.x = -0.75; g.add(bezel);
+    // 錶殼在錶面正後方（沿錶面法線往後 4 cm），不會擋到錶面
+    const base = cyl(0.088, 0.088, 0.06, black, 0, 0, 0, 24);
+    base.position.copy(face.position).addScaledVector(nrm, -0.036);
+    base.rotation.x = Math.PI / 2 - 0.75; g.add(base);
+    return face;
+  };
+  const tachMesh = dial(tach, tachX);
+  dial(speedo, tachX - 0.2);
 
   // ---------- 方向盤 ----------
   const wheel = new THREE.Group();
@@ -475,5 +491,5 @@ export function buildBoat(boat, key) {
   const aimRef = isS ? new THREE.Vector3(0, gunY + 0.1, -L / 2) : tachMesh.position.clone();
   // 回頭看的位置：轉身走到艙門口（艙後緣），頂棚邊緣才不會擋到地平線
   const backEye = new THREE.Vector3(helmX * 0.5, floorY + boat.helmEye.z + 0.05, cr + 0.35);
-  return { group: g, eye, backEye, wheel, lever, outboard, tach, aimRef, gunY };
+  return { group: g, eye, backEye, wheel, lever, outboard, tach, speedo, aimRef, gunY };
 }

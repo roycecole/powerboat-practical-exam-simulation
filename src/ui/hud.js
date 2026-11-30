@@ -5,6 +5,8 @@ import { groundVelocity, hullPoints } from '../physics/vessel.js';
 import { courseToReal } from '../physics/environment.js';
 import { leverCommand } from '../input/controls.js';
 import { compassName } from '../render/map2d.js';
+import { createGauge } from './gauges.js';
+import { rpmForSpeed } from '../physics/speed.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -15,8 +17,30 @@ export function createHud() {
     dockCell: $('hDockCell'), dock: $('hDock'), dockAng: $('hDockAng'), lever: $('leverHandle'), leverRpm: $('leverRpm'),
   };
 
+  // 指針式時速表、轉速表：考生看轉速表保持 18 節
+  const spd = createGauge($('gSpd'), { label: '時速', unit: '節（對地）', max: 30, major: 5, minor: 1, fmt: (v) => v.toFixed(1) });
+  spd.setMarks([{ v: 18, band: 0.6, cls: 'm18', title: '考試船速 18 節' }, { v: 24, cls: 'm24', title: '直線加速 24 節' }]);
+  let rpm = null, rpmBoat = null;
+  function tachFor(boat) {
+    if (rpmBoat === boat) return;
+    rpmBoat = boat;
+    $('gRpm').replaceChildren();
+    rpm = createGauge($('gRpm'), { label: '轉速', unit: 'rpm', max: boat.maxRpm, major: 1000, minor: 250, scale: 1000, fmt: (v) => String(Math.round(v / 10) * 10) });
+    const r18 = Math.round(rpmForSpeed(boat, 18) / 50) * 50, r24 = Math.round(rpmForSpeed(boat, boat.vAccelKn ?? 24) / 50) * 50;
+    rpm.setMarks([
+      { v: r18, band: 120, cls: 'm18', title: `18 節約 ${r18} rpm` },
+      { v: r24, cls: 'm24', title: `直線加速約 ${r24} rpm` },
+      { v: 1800, cls: 'm1800', title: '倒車加油 1800 rpm' },
+    ]);
+    $('gHint').innerHTML = `<i class="m18"></i>18 節≈${r18}<i class="m24"></i>加速≈${r24}<i class="m1800"></i>倒車 1800`;
+  }
+
   /** 方向盤與單桿每幀更新（跟手），其他數字約 12 Hz */
   function updateControls(w) {
+    tachFor(w.boat);
+    const vg = w.moored ? [0, 0] : groundVelocity(w.vessel, w.last.current);
+    spd.set(Math.hypot(vg[0], vg[1]) / KN);
+    rpm.set(w.engine.rpm);
     const c = w.controls, max = w.boat.wheelTurns, t = c.wheel;
     el.wheelG.setAttribute('transform', `rotate(${(t * 360) % 360} 50 50)`);
     el.lever.style.top = (50 - c.lever * 50) + '%';
