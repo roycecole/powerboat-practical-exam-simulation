@@ -563,11 +563,33 @@ async function main() {
 }
 
 // PWA：註冊 Service Worker（HTTPS 或本機才有；?debug 時不註冊，方便開發）
+// 換版：新版 Service Worker 裝好後先等著；剛開頁面（30 秒內）或開頭選單還開著時才換版並重新整理一次，
+// 讓 index.html 與程式一定是同一版（不會舊頁面配新程式）。練習到一半就等下次開啟再換。
+const BOOT_T = performance.now();
 if ('serviceWorker' in navigator && !new URLSearchParams(location.search).has('debug')) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('離線功能無法啟用', err)); });
+  let reloading = false;
+  const hadController = !!navigator.serviceWorker.controller; // 第一次安裝（原本沒有）不用重新整理
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloading) { reloading = true; location.reload(); } });
+  const safeToSwap = () => performance.now() - BOOT_T < 30000 || !document.getElementById('home')?.hidden;
+  const offer = (sw) => { if (sw && navigator.serviceWorker.controller && safeToSwap()) sw.postMessage('skipWaiting'); };
+  const registerSw = () => {
+    navigator.serviceWorker.register('./sw.js').then((reg) => {
+      offer(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const sw = reg.installing;
+        sw?.addEventListener('statechange', () => { if (sw.state === 'installed') offer(sw); });
+      });
+    }).catch((err) => console.warn('離線功能無法啟用', err));
+  };
+  if (document.readyState === 'complete') registerSw(); else window.addEventListener('load', registerSw);
 }
 
-main().catch((err) => {
-  document.body.insertAdjacentHTML('afterbegin', `<p style="padding:12px;background:#fde8e6;color:#8a1c12">無法啟動模擬器：${err.message}。請用本機伺服器開啟（例如 <code>npm run serve</code>）。</p>`);
+main().then(() => {
+  window.__appStarted = true;
+  try { sessionStorage.removeItem('bootHeal'); } catch { /* 忽略 */ }
+}).catch((err) => {
   console.error(err);
+  // 線上版啟動失敗多半是新舊版檔案混用：交給 index.html 的啟動保護（清快取、重新下載、重新整理一次）
+  if (window.__bootFail) window.__bootFail(err.message);
+  else document.body.insertAdjacentHTML('afterbegin', `<p style="padding:12px;background:#fde8e6;color:#8a1c12">無法啟動模擬器：${err.message}。請重新整理頁面。</p>`);
 });

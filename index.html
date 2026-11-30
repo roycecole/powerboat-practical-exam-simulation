@@ -340,6 +340,33 @@
       </div>
     </div>
   </div>
-  <script type="module" src="src/main.js"></script>
+  <script>
+    // 啟動保護：新舊版檔案混用（離線快取或瀏覽器快取）時，程式會在啟動前就失敗。
+    // 這時清掉離線快取、把每個程式檔強制重新下載，再重新整理一次；同一個分頁只試一次，還是失敗才顯示錯誤。
+    window.__bootFail = function (msg) {
+      if (window.__appStarted || window.__bootFailing) return;
+      window.__bootFailing = true;
+      var tried = false; try { tried = sessionStorage.getItem('bootHeal') === '1'; sessionStorage.setItem('bootHeal', '1'); } catch (e) {}
+      var show = function () {
+        var p = document.createElement('p');
+        p.style.cssText = 'padding:12px;margin:0;background:#fde8e6;color:#8a1c12;position:relative;z-index:99';
+        p.textContent = '無法啟動模擬器：' + msg + '。請重新整理頁面；在電腦上直接開檔案時，請用本機伺服器開啟（例如 npm run serve）。';
+        document.body.insertBefore(p, document.body.firstChild);
+      };
+      if (tried) { show(); return; }
+      (async function () {
+        try {
+          if ('serviceWorker' in navigator) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+          if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+          const sw = await fetch('sw.js', { cache: 'reload' }).then(function (r) { return r.text(); });
+          const files = Array.from(sw.matchAll(/^\s+'([^']+)',$/gm), function (m) { return m[1]; }).filter(function (f) { return f !== './'; });
+          await Promise.all(files.map(function (f) { return fetch(f, { cache: 'reload' }).catch(function () {}); }));
+        } catch (e) {}
+        location.reload();
+      })();
+    };
+    window.addEventListener('error', function (e) { if (!window.__appStarted && /src\/|module|export|import/i.test((e.filename || '') + ' ' + (e.message || ''))) window.__bootFail(e.message || '程式載入失敗'); });
+  </script>
+  <script type="module" src="src/main.js" onerror="window.__bootFail('程式檔下載失敗')"></script>
 </body>
 </html>
