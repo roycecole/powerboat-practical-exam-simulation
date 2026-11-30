@@ -59,6 +59,14 @@ export const ITEMS = [
   // 1 離岸
   {
     start(c) { c.it.v.revDist = 0; c.it.v.tN = -1; c.it.v.everD = false; },
+    // 考生說話聲：做到這個動作時自動念出來（不計分）
+    voice: [
+      { step: 'shoreWheel', text: '向岸舵', when: (c) => c.wheel * c.shore >= 1.5 },
+      { step: 'horn', text: '進空檔', when: (c) => c.gear === 'N' },
+      { step: 'horn', text: '離岸舵', when: (c) => c.gear === 'N' && Math.abs(c.wheel) < 0.3 },
+      { step: 'shoreWheel2', text: '向岸舵', when: (c) => c.it.v.revDist >= 9 && c.wheel * c.shore >= 1.0 },
+      { step: 'parallel', text: '離岸舵', when: (c) => c.M.dockAngle <= 20 && Math.abs(c.wheel) < 1.5 }, // 快平行、開始回舵
+    ],
     steps: {
       sternLine: () => true,
       shoreWheel: (c) => c.wheel * c.shore >= 1.5 && c.gear === 'D',
@@ -200,12 +208,19 @@ export const ITEMS = [
   // 8 靠岸（含搜救球後方待命）
   {
     start(c) { c.it.v.phase = 'backoff'; c.it.v.cmd = false; c.it.v.revUsed = false; },
+    voice: [
+      { step: 'd10', text: '減速靠岸', when: (c) => ITEMS[8].steps.d10(c) },
+      { step: 'off', text: '離岸舵', when: (c) => ITEMS[8].steps.off(c) },
+      { step: 'parallel', text: '進空檔', when: (c) => ITEMS[8].steps.parallel(c) },
+      { step: 'brake', text: '向岸舵，進R檔', when: (c) => c.gear === 'R' },
+      { step: 'brake', text: '空檔，靠岸完成', when: (c) => ITEMS[8].steps.brake(c) },
+    ],
     steps: {
       backoff: (c) => toLocal(c.s, c.o.M).fwd >= 5,
       wait: (c) => c.it.v.cmd,
-      approach45: (c) => c.M.dockDist <= 22 && c.M.dockAngle >= 25 && c.M.dockAngle <= 65,
-      d10: (c) => c.M.bowDock <= 10.5 && (c.gear === 'N' || c.rpm <= c.boat.idleRpm + 150 || throttleRelaxed(c.w)),
-      off: (c) => c.M.bowDock <= 10.5 && c.wheel * c.off >= 0.5,
+      approach45: (c) => c.M.lineDist <= 22 && c.M.dockAngle >= 25 && c.M.dockAngle <= 65,
+      d10: (c) => c.M.bowLine <= 10.5 && (c.gear === 'N' || c.rpm <= c.boat.idleRpm + 150 || throttleRelaxed(c.w)),
+      off: (c) => c.M.bowLine <= 10.5 && c.wheel * c.off >= 0.5,
       parallel: (c) => c.M.dockAngle <= 20 && c.gear !== 'D', // 快平行了先空檔
       brake: (c) => c.it.v.revUsed && c.M.sog < 0.2 && c.gear === 'N',
     },
@@ -220,7 +235,8 @@ export const ITEMS = [
         if (c.it.age >= v.cmdAt) { v.cmd = true; v.phase = 'dock'; c.examiner('dock'); }
       }
       if (v.phase === 'dock') {
-        if (c.gear === 'R') v.revUsed = true;
+        // 進到「向岸舵 → R 檔」這一步之後的倒車才算（進岸途中提早用的倒車不算煞停）
+        if (c.gear === 'R' && c.it.steps[c.it.stepIdx]?.id === 'brake') v.revUsed = true;
         if (c.M.bowDock <= 10 && c.gear === 'D' && c.rpm > c.boat.idleRpm + 250 && !throttleRelaxed(c.w)) c.pen(3, '距碼頭 10 m 內還在加油', 'throttle');
       }
     },

@@ -187,8 +187,10 @@ export function updateExam(ex, w, dt) {
     it.dist += c.stepDist;
     def.update?.(c, dt);
     ballDanger(c, it);
+    speakVoice(c, it, def, w);
     // 推進口訣步驟
     for (let guard = 0; guard < 3 && it.stepIdx < it.steps.length; guard++) {
+      if (guard) speakVoice(c, it, def, w); // 同一格連過好幾步時，每一步的說話聲都要念到
       const st = it.steps[it.stepIdx];
       const cond = def.steps[st.id];
       const ok = cond ? cond(c) : true;
@@ -207,6 +209,20 @@ export function updateExam(ex, w, dt) {
   }
   ex.prevGear = w.engine.gear;
   ex.prevPos = [w.vessel.x, w.vessel.y];
+}
+
+/** 考生說話聲：目前這一步的動作做到了就念出來（依序、每句一次、不計分；步驟已經過去就跳過） */
+function speakVoice(c, it, def, w) {
+  const list = def.voice;
+  if (!list) return;
+  it.v.voiceIdx ??= 0;
+  while (it.v.voiceIdx < list.length) {
+    const vo = list[it.v.voiceIdx], idx = it.steps.findIndex((s) => s.id === vo.step);
+    if (idx < 0 || it.stepIdx > idx) { it.v.voiceIdx++; continue; }
+    if (it.stepIdx < idx || !vo.when(c)) return;
+    it.v.voiceIdx++;
+    w.events.push({ type: 'callout', text: vo.text, voice: true });
+  }
 }
 
 function finishItem(ex, w, c) {

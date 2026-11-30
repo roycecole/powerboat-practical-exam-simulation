@@ -24,8 +24,13 @@ export function metrics(w) {
   const stern = [s.x - f[0] * b.L / 2, s.y - f[1] * b.L / 2];
   // 船頭到碼頭邊的距離（船頭在碼頭範圍內才算）
   const bowDock = bow[0] >= o.dock.x0 && bow[0] <= o.dock.x1 ? bow[1] : Infinity;
+  // 進岸用：到碼頭邊線的距離（碼頭前後各延伸 30 m，從碼頭端外側斜切進來也算得到）
+  const near = (p) => p[0] >= o.dock.x0 - 30 && p[0] <= o.dock.x1 + 30;
+  let lineDist = Infinity;
+  for (const p of pts) if (near(p)) lineDist = Math.min(lineDist, p[1]);
+  const bowLine = near(bow) ? bow[1] : Infinity;
   return {
-    f, st, pts, vg, sog, sogKn: sog / KN, bow, stern, bowDock, dockDist,
+    f, st, pts, vg, sog, sogKn: sog / KN, bow, stern, bowDock, dockDist, lineDist, bowLine,
     dockAngle: Math.abs((((s.h % 180) + 180) % 180) - 90), // 0＝與碼頭平行
     pos: [s.x, s.y],
   };
