@@ -2,7 +2,7 @@
 // 模式：'exam' 全程、'demo' 自動示範（與 exam 相同流程，由自動駕駛操作）、'free' 自由航行（不評分）。
 
 import { ITEMS, poleReach, throttleRelaxed, STRONG_WIND_KN } from './items.js';
-import { metrics, distP } from './geo.js';
+import { metrics, distP, toLocal } from './geo.js';
 import { releaseLine } from '../physics/world.js';
 import { ITEM_NAMES, FIRST_ITEM, LAST_ITEM } from '../course/route.js';
 
@@ -161,6 +161,21 @@ export function examEvent(ex, w, ev) {
   if (ev.type === 'harshShift' && ex.harshCount < 3) { ex.harshCount++; c.pen(2, '換檔過快', `harsh${ex.harshCount}`); }
 }
 
+/**
+ * 搜救球不可以跑到船底或船尾引擎附近（會捲進螺旋槳）：一碰到就算失敗（危險操作，整場不及格）。
+ * 直線加速、人員收救、靠岸（待命時球就在旁邊）都檢查。
+ */
+export const ENGINE_ZONE_M = 1.5;
+export function ballDanger(c, it) {
+  if (![6, 7, 8].includes(it.id) || !c.o.M) return;
+  const b = c.boat, lb = toLocal(c.s, c.o.M), r = c.o.mobR ?? 0.25;
+  // 船底：球心在船殼外形裡面（只是擦到船邊算碰撞，另外扣分）
+  const under = Math.abs(lb.stbd) < b.B / 2 && lb.fwd > -b.L / 2 && lb.fwd < b.L / 2;
+  const engine = distP(c.M.stern, c.o.M) < ENGINE_ZONE_M + r;
+  if (under) c.pen(10, '搜救球跑到船底（失敗）', 'ballUnder', true);
+  else if (engine) c.pen(10, '搜救球在船尾引擎旁（失敗：會捲進螺旋槳）', 'ballEngine', true);
+}
+
 /** 每個模擬步驟呼叫 */
 export function updateExam(ex, w, dt) {
   ex.t += dt;
@@ -171,6 +186,7 @@ export function updateExam(ex, w, dt) {
     it.age += dt;
     it.dist += c.stepDist;
     def.update?.(c, dt);
+    ballDanger(c, it);
     // 推進口訣步驟
     for (let guard = 0; guard < 3 && it.stepIdx < it.steps.length; guard++) {
       const st = it.steps[it.stepIdx];

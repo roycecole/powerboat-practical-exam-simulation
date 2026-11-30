@@ -14,7 +14,7 @@
     "note": "浮動碼頭凸出在河中（與岸邊之間隔著水），長約三艘船身（3 × 9.5 m）；泊位在下游端，白色鋼構引橋接在上游端"
   },
   "bankNearY": -22,
-  "bankFarY": 175,
+  "bankFarY": 195,
   "berthX": 40,
   "berthClear": 0.1,
   "poleX": 35,
@@ -39,7 +39,7 @@
   "mobRadius": 0.25,
   "mobX": 195,
   "mobLengthsPastBack": 2,
-  "mobOffset": 16,
+  "mobOffset": 38,
   "uturnLengths": 3,
   "uturnX": 300,
   "uturnR": 18,

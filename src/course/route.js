@@ -158,20 +158,14 @@ export function buildRoute(tide, boat, C) {
   // 過了搜救球約 3 個船身就開始迴轉（不要開太遠）
   const uturnX = mobX + (C.uturnLengths ?? 3) * L;
   seg(i7, 'fwd', posesFromPath(line(a6e, P(uturnX, AY), 5), 'fwd'), 20);
-  // U 型迴轉（半徑依船長，18 節轉得過來）轉 180°＋alpha，出彎時船頭已經對著搜救球右舷的接近線；
-  // alpha 算到出彎點剛好落在接近線上 → 一條順的 U 弧接直線，不會折回來
-  const M = P(mobX, AY + C.mobOffset), uR = clamp(L * 1.6, 10, C.uturnR); // 約 18 節的迴轉半徑：168 約 12 m、戰略約 15 m
-  const geomFor = (al) => {
-    const hA = H(270 - al), stopC = sub(add(M, mul(fv(hA), L / 6 + 0.6)), mul(sv(hA), B / 2 + 1.0)); // 停船點：球在右舷後段，離船殼約 1 m（竿子碰得到、不會碰到船）
-    const ut = arcTurn(P(uturnX, AY + uR), uR, H(90), -m * (180 + al)), e = ut.at(-1), sA = sv(hA);
-    return { hA, stopC, ut, off: (e.x - stopC[0]) * sA[0] + (e.y - stopC[1]) * sA[1] };
-  };
-  let lo = 0, hi = 80;
-  const sgnLo = Math.sign(geomFor(lo).off);
-  for (let k = 0; k < 40; k++) { const mid = (lo + hi) / 2; if (Math.sign(geomFor(mid).off) === sgnLo) lo = mid; else hi = mid; }
-  const { hA, stopC } = geomFor((lo + hi) / 2);
+  // 頂流接近：U 型迴轉 180°，出彎後船頭正對水流（沿航道方向）直線接近，球在右舷。
+  // 搜救球固定不動、船會跟著水流漂；斜著切水流接近，停船後會被流推到球上（船底、引擎）或推開，所以接近線一定要順著水流。
+  // 迴轉半徑由球的位置決定：出彎點剛好落在「球右舷外約 1 m」那條線上。
+  const M = P(mobX, AY + C.mobOffset), hA = H(270), fA = fv(hA), sA = sv(hA);
+  const stopC = sub(add(M, mul(fA, L / 6 + 0.6)), mul(sA, B / 2 + 1.0)); // 停船點：球在右舷後段、離船殼約 1 m
+  const uR = (stopC[1] - AY) / 2;
   const uC = P(uturnX, AY + uR);
-  const ut = geomFor((lo + hi) / 2).ut; seg(i7, 'fwd', ut, 18);
+  const ut = arcTurn(uC, uR, H(90), -m * 180); seg(i7, 'fwd', ut, 18);
   const Uend = [ut[ut.length - 1].x, ut[ut.length - 1].y];
   // 出彎後一條對準搜救球右舷的直線，頂流慢速接近
   const Q = sub(stopC, mul(fv(hA), 15));

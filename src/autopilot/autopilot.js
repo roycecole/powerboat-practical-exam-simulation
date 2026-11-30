@@ -350,7 +350,7 @@ const HANDLERS = {
     } else if (ap.ph === 'uturn') {
       // 迴轉也保持 18 節
       holdSpeed(ap, w, EXAM_KN, M);
-      if (track(ap, w, v.arc, M).remain < 4) { phase(ap, 'approach'); ap.idx = 0; } // 迴轉弧走完（出彎時船頭已經對著接近線）
+      if (track(ap, w, v.arc, M).remain < 10) { phase(ap, 'approach'); ap.idx = 0; } // 迴轉弧剩約 10 m 就開始回舵（18 節回舵要約 1 秒），出彎時船頭對著接近線
     } else if (ap.ph === 'approach' || ap.ph === 'creep') {
       // 沿著「頂流、球放右舷」的接近線：視線導引（看前方 10 m＋）＋積分修正。
       // 遠處 D 約 4 節，最後 30 m 一直掛 D 怠速（保持舵效、速度可預期），到煞車距離就倒車停。
@@ -359,17 +359,20 @@ const HANDLERS = {
       const d = -(rel[0] * fA[0] + rel[1] * fA[1]);   // 沿接近線還剩多遠
       // 偏右舷為正；目標線往球靠 0.8 m（倒車煞停時船會往外偏），橫風把船吹向球（右舷）時改成離球遠一點
       // 遠處沿接近線；離停點 50 m 內慢慢改成直接看球：讓球在右舷船邊外約 1 m（竿子碰得到、又不會碰到船）
-      const eLine = rel[0] * sA[0] + rel[1] * sA[1];
+      // 橫風：往球那一側吹 → 船會被吹向球、停下來更會被吹上去，接近線往外移（每 1 m/s 約 0.35 m，最多 2 m）；
+      // 往外吹 → 停下來會被吹開、竿子碰不到，接近線往球靠一點（最多 1.1 m：最後減速時還會被吹開約 1 m）
+      const wMargin = clamp(0.35 * crossWind(w, sA), -1.1, 2);
+      const eLine = rel[0] * sA[0] + rel[1] * sA[1] + wMargin;
       const ballLat = (o.M[0] - M.pos[0]) * sA[0] + (o.M[1] - M.pos[1]) * sA[1];
       // 橫流：接近線斜著切水流時，停下來會被流往旁邊推 → 往流推開的反方向多靠一點（約 3 秒的漂移）
       const cur = w.last?.current ?? [0, 0], cX = cur[0] * sA[0] + cur[1] * sA[1];
-      const eBall = (b.B / 2 + 1.0 + clamp(5 * cX, -1.5, 0.5)) - ballLat; // 正：船太靠右（球太近）
-      const mix = clamp((50 - d) / 20, 0, 1); // 50 m 起慢慢移過去（高速時移 2 m 很平順）
+      const eBall = (b.B / 2 + 1.0 + clamp(5 * cX, -0.3, 0.5)) - ballLat; // 正：船太靠右（球太近）
+      const mix = 0; // 頂流接近：出彎就在接近線上（停船點離船殼約 1 m），只沿線修正，不追球（追球會左右過頭）
       const e = eLine * (1 - mix) + eBall * mix;
       if (d < 45 && Math.abs(e) < 4) v.ei = clamp((v.ei || 0) * (1 - 0.05 * dt) + e * dt, -20, 20);
       const look = 10 + 2 * M.sog;
       const eDot = M.vg[0] * sA[0] + M.vg[1] * sA[1];  // 橫向速度：提前收舵，避免來回過頭
-      const lim = d < 20 ? 25 : 60;
+      const lim = 15;
       let hT = norm(o.hA - clamp(Math.atan2(e + 5 * eDot + 0.1 * (v.ei || 0), look) * R2D, -lim, lim));
       // 50 m 內：直接開向「球左邊、船邊外約 0.6 m」那一點的前方（純追蹤，高速也穩），船停下時球剛好在右舷
       if (USE_BALL_PURSUIT && d < 50 && d > 3) {
@@ -379,9 +382,13 @@ const HANDLERS = {
         hT = bearing(M.pos, aimP);
       }      // 球在船頭前方（2.5 m 以上）、而且太靠船中線：船頭往左偏開；球已經在旁邊就不偏（船尾會甩上球）
       const lb = toLocal(w.vessel, o.M), minSide = b.B / 2 + 1.0;
-      if (lb.fwd > 2.5 && lb.fwd < 20 && lb.stbd < minSide) hT = norm(hT - clamp((minSide - lb.stbd) * 10, 0, 25));
+      // 球已經偏到左邊（中線左側）：往右偏開、讓球從左邊過（之後重來），絕對不要往左切到球上
+      if (lb.fwd > 2.5 && lb.fwd < 20 && lb.stbd >= 0 && lb.stbd < minSide) hT = norm(hT - clamp((minSide - lb.stbd) * 10, 0, 25));
+      else if (lb.fwd > 0 && lb.fwd < 20 && lb.stbd < 0 && lb.stbd > -minSide) hT = norm(hT + clamp((minSide + lb.stbd) * 12, 0, 35));
       const slow = M.sog < 2;
-      steer(w, clamp(angleDiff(w.vessel.h, hT) / (slow ? 7 : 9) - (slow ? 0.4 : 0.14) * w.vessel.r * R2D, -3, 3));
+      // 重來時剛從倒車換 D：船還在往後退，前進的打舵方向是反的 → 先回正，等船往前走了再修
+      if (w.vessel.u < -0.3) steer(w, 0);
+      else steer(w, clamp(angleDiff(w.vessel.h, hT) / (slow ? 7 : 9) - (slow ? 0.4 : 0.3) * w.vessel.r * R2D, -3, 3));
       const vAlong = M.vg[0] * fA[0] + M.vg[1] * fA[1];
       const hErr = Math.abs(angleDiff(w.vessel.h, hT));
       const grip = b.idleRpm + clamp((hErr - 6) * 25, 0, d < 30 ? 250 : 500);
@@ -403,7 +410,7 @@ const HANDLERS = {
       const aR = 1.2 * TUNING.revThrustEff * b.hydro.tMax * b.hydro.tiR / b.hydro.mx;
       const rStop = (v2) => (v2 * v2) / (2 * aR) + 1.0;
       // 數位控制空檔滑不遠：空檔滑到停點後面一點點，再倒車往後退，讓球停在駕駛右手邊
-      const over = 1.5; // 滑過停點的距離（m）
+      const over = 0.5; // 滑過停點的距離（m）：太多球會跑到船尾引擎旁
       if (!v.st) v.st = M.sogKn > 12 ? 'fast' : 'D'; // 重來（慢速）就直接怠速進檔接近
       if (v.st === 'fast' && d < 1.5 * b.L + glideGround(w, 4.4, fA) + 1) v.st = 'D';
       // 球不在右舷該在的位置（高速出彎偏掉）：早一點收到 D 檔，慢下來才修得回來
@@ -427,6 +434,8 @@ const HANDLERS = {
       if ((along < 0.08 && ap.t - ap.tPh > 0.8) || ap.t - ap.tPh > 12) { v.bkN = false; phase(ap, 'settle'); }
     } else if (ap.ph === 'settle') {
       goSlow(ap, 'N'); steer(w, 0);
+      // 球往船尾引擎靠近（2.6 m 內）：馬上倒車一點，讓球往船中移（不能等）
+      if (distP(M.stern, o.M) < 2.6 && toLocal(w.vessel, o.M).fwd < 0) { phase(ap, 'nudgeB'); return; }
       if (ap.t - ap.tPh < 1.0) return;
       const reach = poleReach({ s: w.vessel, boat: b, o }), zoneMid = -(b.L / 6 + 0.6);
       if (reach.ok && M.sog < 0.3) { const res = poleAttempt(ex, w); if (res.ok) { phase(ap, 'done'); return; } }
@@ -437,8 +446,9 @@ const HANDLERS = {
       // 球稍微在前面：R 怠速往後一點點，球進到右舷後段就空檔
       const reach = poleReach({ s: w.vessel, boat: b, o }), zoneMid = -(b.L / 6 + 0.6);
       // 倒車時偏尾會把船尾甩向右舷的球：倒車方向往左舷偏一點（船尾離開球）
-      goSlow(ap, 'R', 0); steer(w, revWheel(w, norm(w.vessel.h + 180 + 8), 0.3));
-      if ((reach.fwdOk && reach.fwd > zoneMid - 0.8) || ap.t - ap.tPh > 4 || M.sog > 0.5 || reach.side < 0.3) phase(ap, 'settle');
+      // 船還在往前滑（球會被帶往船尾引擎）：倒車加點油先把船停住
+      go(ap, 'R', w.vessel.u > 0.1 ? 1500 : 0); steer(w, revWheel(w, norm(w.vessel.h + 180 + 8), 0.3));
+      if ((reach.fwdOk && reach.fwd > zoneMid - 0.8) || ap.t - ap.tPh > 4 || (M.sog > 0.5 && w.vessel.u < 0) || reach.side < 0.3) phase(ap, 'settle');
     } else if (ap.ph === 'retry') {
       // 沒停好：倒退約 20 m 再沿接近線來一次
       // 倒退路線偏在球的左側（離球 3 m 以上），船尾不會掃到球
@@ -469,9 +479,11 @@ const HANDLERS = {
       if (v.boFwd && (Math.abs(lbB.stbd) > b.B / 2 + 2.5 || lbB.fwd < -b.L / 2 - 4 || ap.t - ap.tPh > 6)) v.boFwd = false;
       if (v.boFwd) { goSlow(ap, 'D', 0); steer(w, 3); return; } // 右舵：船尾往左甩、離開右後方的球
       if (windy) go(ap, 'R', 0); else goSlow(ap, 'R', 0); // 風大時一直掛倒檔（空檔時舵沒效，會被風吹走）
-      // 球還貼在右舷旁邊（1.5 m 內）：舵先回正直直退，不要讓船尾甩向球；退過球再照路線修
-      const close = lbB.stbd > 0 && lbB.stbd < b.B / 2 + 1.5 && lbB.fwd > -b.L / 2 - 0.5 && lbB.fwd < b.L / 2;
-      steer(w, close ? 0 : revWheel(w, norm(o.hA + 180 + clamp(3 * (e - e0), windy ? -45 : -30, windy ? 45 : 30))));
+      // 球還在右舷旁邊：船頭方向固定（不讓船身轉向球）、倒車加一點油快點退過球（被橫風吹上球的時間越短越好）
+      const close = lbB.stbd > 0 && lbB.stbd < b.B / 2 + 2 && lbB.fwd > -b.L / 2 - 1 && lbB.fwd < b.L / 2 + 1;
+      v.boH ??= w.vessel.h;
+      if (close) { go(ap, 'R', crossWind(w, sv(w.vessel.h)) > 2 ? b.revMaxRpm : 2200); const rw = revWheel(w, norm(v.boH + 180), 0.3); steer(w, lbB.fwd > -b.L / 4 ? Math.max(1.5, rw) : rw); } // 風把船往球吹：倒車加滿退出；球到船中前方就右舵（倒車時船頭往左、離開球）
+      else steer(w, revWheel(w, norm(o.hA + 180 + clamp(3 * (e - e0), windy ? -45 : -30, windy ? 45 : 30))));
       if (toLocal(w.vessel, o.M).fwd >= 9 || distP(M.pos, o.waitP) < 2) phase(ap, 'hold');
     } else if (ap.ph === 'hold') {
       // 被風吹離待命點超過 6 m：開回待命點（風大時依對地速度補油），回到 2.5 m 內再漂著等
@@ -507,10 +519,14 @@ const HANDLERS = {
       if (v.avoid && v.avoidSide == null) {
         v.avoidSide = Math.abs(lb.stbd) > 1.5 ? Math.sign(lb.stbd) : ((w.env?.windKn ?? 0) >= 10 && crossWind(w, sv(w.vessel.h)) > 0 ? -1 : 1);
         v.avoidH = w.vessel.h;
+        // 繞球的那一側太靠近對岸（12 m 內）：改從另一側繞（球離航道遠，待命點靠近對岸）
+        const sT = sv(v.avoidH), tryY = o.M[1] - v.avoidSide * sT[1] * (wide + 3);
+        if (tryY > (o.bankFarY ?? 175) - 12) v.avoidSide = -v.avoidSide;
       }
-      // 繞球的目標點：球的另一側（離球 wide+3 m），再往 45° 線起點方向 12 m（點在球旁邊的話會繞著它打轉）
-      const toP1 = [P1[0] - o.M[0], P1[1] - o.M[1]], nP = Math.hypot(toP1[0], toP1[1]) || 1, sAv = sv(v.avoidH ?? w.vessel.h);
-      const avP = [o.M[0] - (v.avoidSide ?? 1) * sAv[0] * (wide + 3) + toP1[0] / nP * 12, o.M[1] - (v.avoidSide ?? 1) * sAv[1] * (wide + 3) + toP1[1] / nP * 12];
+      // 繞球的目標點：球的另一側（離球 wide+3 m），再往前 6 m
+      // 往前的偏移沿著開始繞球時的船頭方向（不能往 45° 線起點方向：球離碼頭近時那方向會把點拉回球上）
+      const sAv = sv(v.avoidH ?? w.vessel.h), fAv = fv(v.avoidH ?? w.vessel.h);
+      const avP = [o.M[0] - (v.avoidSide ?? 1) * sAv[0] * (wide + 3) + fAv[0] * 6, o.M[1] - (v.avoidSide ?? 1) * sAv[1] * (wide + 3) + fAv[1] * 6];
       if (v.avoid && (lb.fwd < -4 || distP(M.pos, avP) < 8)) { v.avoid = false; v.avoidSide = null; v.avoidH = null; }
       // 接近 45° 線（60 m 內）：瞄「船投影到線上的點再往前 20 m」，順著線併進去，到線上時船頭已經對齊
       const tL = (M.pos[0] - o.cA[0]) * fD[0] + (M.pos[1] - o.cA[1]) * fD[1];
@@ -518,7 +534,8 @@ const HANDLERS = {
       const aim = v.avoid ? avP : (dl < 60 && !v.redone) ? capP : P1;
       // 第一次進岸：不先原地打滿舵對角度，接到口令就 18 節前進，邊開邊小舵量修正航向
       // 搜救球還在船頭前方附近（待命時船頭對著球）：先怠速、正常打舵繞開，過了球才 18 節、小舵量
-      const danger = lb.fwd > -2 && lb.fwd < 18 && Math.abs(lb.stbd) < wide;
+      const nearBank = (o.bankFarY ?? 175) - M.pos[1] < 35 && fv(w.vessel.h)[1] > 0.2; // 船頭朝對岸、離對岸 35 m 內：先怠速轉開
+      const danger = (lb.fwd > -2 && lb.fwd < 18 && Math.abs(lb.stbd) < wide) || nearBank;
       const wMax = v.redone || danger ? 3 : TRANSIT_WHEEL;
       steer(w, clamp(fwdWheel(w, bearing(M.pos, aim)), -wMax, wMax));
       const vT = clamp(0.9 + 0.025 * dl, 0.9, 3.2);

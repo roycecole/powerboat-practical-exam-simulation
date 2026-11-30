@@ -19,9 +19,10 @@ export const bowTowerErr = (c) => Math.abs(angleDiff(c.s.h, bearing(c.M.bow, c.o
 /** 竿子可及：搜救球在右舷船尾 1/3、距船殼 2 m 內（竿長 1.5 m＋手臂） */
 export function poleReach(c) {
   const b = c.boat, l = toLocal(c.s, c.o.M);
-  const fwdOk = l.fwd >= -b.L / 2 - 0.4 && l.fwd <= -b.L / 2 + b.L / 3 + 0.6;
+  // 右舷後段：離船尾至少 1.3 m（不在引擎旁）、離船殼至少 0.5 m（不在船底），竿子 1.5 m 伸得到
+  const fwdOk = l.fwd >= -b.L / 2 + 1.3 && l.fwd <= -b.L / 2 + b.L / 3 + 0.6;
   const side = l.stbd - b.B / 2;
-  return { ok: fwdOk && side >= -0.3 && side <= 2.0 + c.o.mobR, fwd: l.fwd, side, fwdOk };
+  return { ok: fwdOk && side >= 0.5 && side <= 2.0 + c.o.mobR, fwd: l.fwd, side, fwdOk };
 }
 
 /** 船身與球列（碼頭）平行：航向和 S 型前進方向相差 tol 度以內 */
