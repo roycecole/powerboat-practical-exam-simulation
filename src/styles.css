@@ -134,19 +134,32 @@ button:focus-visible, select:focus-visible, input:focus-visible, canvas:focus-vi
 a { color: var(--accent); }
 kbd { font-family: var(--font-mono); font-size: 11px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--panel); margin-right: 2px; }
 
-/* ---------- 電腦、平板寬螢幕：右側固定欄 ---------- */
+/* ---------- 電腦、平板寬螢幕：右側欄（口訣卡、空拍圖、儀表、鍵盤說明），可拖拉寬度、可隱藏 ---------- */
+.sidegrip, .only-desktop { display: none; }
 @media (min-width: 1100px) and (orientation: landscape) {
-  .stage { display: grid; grid-template-columns: minmax(0, 1fr) var(--side); grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: "view map" "view hud" "view keys"; }
-  .view3d { position: relative; grid-area: view; inset: auto; }
-  .minimap { position: relative; grid-area: map; top: auto; right: auto; width: auto; height: auto; border-radius: 0; border-width: 0 0 1px 1px; box-shadow: none; }
-  .minimap.big { width: auto; height: auto; }
-  .hud { position: static; grid-area: hud; transform: none; display: grid; grid-template-columns: 1fr 1fr; padding: 8px; background: var(--panel); border-left: 1px solid var(--line); }
-  .keys { display: grid; grid-area: keys; gap: 2px; padding: 8px 12px 12px; font-size: 12px; background: var(--panel); border-left: 1px solid var(--line); border-top: 1px solid var(--line); }
-  .leverctl { right: calc(var(--side) + 10px); }
-  .actions { right: calc(var(--side) + 76px); }
+  .only-desktop { display: inline-block; }
   .hide-desktop { display: none; }
-  .stage.nomap { grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "view hud" "view keys" "view ."; }
-  .stage.nomap .hud, .stage.nomap .keys { border-bottom: 1px solid var(--line); }
+  .stage:not(.noside) { display: grid; grid-template-columns: minmax(0, 1fr) var(--side); grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-areas: "view card" "view map" "view hud" "view keys"; }
+  .stage:not(.noside) .view3d { position: relative; grid-area: view; inset: auto; }
+  .stage:not(.noside) .examcard { position: relative; grid-area: card; top: auto; left: auto; width: auto; max-height: 46vh; z-index: auto;
+    border-radius: 0; border-width: 0 0 1px 1px; box-shadow: none; background: var(--panel); padding: 10px 14px; }
+  .stage:not(.noside) .examcard .exhead b { font-size: 16px; }
+  .stage:not(.noside) .examcard .exsteps { font-size: 14px; gap: 4px; }
+  .stage:not(.noside) .minimap { position: relative; grid-area: map; top: auto; right: auto; width: auto; height: auto; border-radius: 0; border-width: 0 0 1px 1px; box-shadow: none; }
+  .stage:not(.noside) .minimap.big { width: auto; height: auto; }
+  .stage:not(.noside) .hud { position: static; grid-area: hud; transform: none; display: grid; grid-template-columns: 1fr 1fr; padding: 8px; background: var(--panel); border-left: 1px solid var(--line); }
+  .stage:not(.noside) .keys { display: grid; grid-area: keys; gap: 2px; padding: 8px 12px 12px; font-size: 12px; background: var(--panel); border-left: 1px solid var(--line); border-top: 1px solid var(--line); }
+  .stage:not(.noside) .leverctl { right: calc(var(--side) + 10px); }
+  .stage:not(.noside) .actions { right: calc(var(--side) + 76px); }
+  .stage:not(.noside) .toasts, .stage:not(.noside) .captions { left: calc((100% - var(--side)) / 2); }
+  /* 沒開空拍圖：口訣卡用掉剩下的高度 */
+  .stage.nomap:not(.noside) { grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: "view card" "view hud" "view keys"; }
+  .stage.nomap:not(.noside) .examcard { max-height: none; }
+  /* 拖拉把手：右側欄左緣 */
+  .stage:not(.noside) .sidegrip { display: block; position: absolute; top: 0; bottom: 0; right: calc(var(--side) - 5px); width: 10px; z-index: 8; cursor: col-resize; touch-action: none; }
+  .sidegrip::after { content: ""; position: absolute; top: 50%; left: 3px; width: 4px; height: 44px; transform: translateY(-50%); border-radius: 2px; background: var(--line); }
+  .sidegrip:hover::after, .sidegrip.drag::after, .sidegrip:focus-visible::after { background: var(--route); }
+  body.resizing { cursor: col-resize; }
 }
 
 /* ---------- 手機直向：上下分割 ---------- */
@@ -203,6 +216,8 @@ kbd { font-family: var(--font-mono); font-size: 11px; border: 1px solid var(--li
 .demobar .seg .btn { border-radius: 0; margin-left: -1px; }
 .demobar .seg .btn:first-child { border-radius: 8px 0 0 8px; } .demobar .seg .btn:last-child { border-radius: 0 8px 8px 0; }
 .pill.live { background: var(--route); color: #fff; border-color: var(--route); font-weight: 700; }
+.btn.retry { border-color: var(--route); color: var(--route); font-weight: 700; }
+.btn.retry[hidden] { display: none; }
 .check.small { font-size: 12px; gap: 4px; }
 
 /* ---------- 口訣卡 ---------- */

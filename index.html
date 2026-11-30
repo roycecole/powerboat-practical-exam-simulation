@@ -26,11 +26,13 @@
         <label class="check small"><input type="checkbox" id="chkLoop" checked> 循環</label>
         <button type="button" class="btn small primary" id="btnTakeOver" title="換你開（J 鍵，或直接碰方向盤、單桿）">接手</button>
       </div>
+      <button type="button" class="btn retry" id="btnRetry" hidden title="操作失誤：回到這一科的起點重新開（R 鍵）">重來這一科</button>
       <div class="topstatus">
         <span id="stMode" class="pill"></span>
         <span id="stBoat" class="pill"></span>
         <span id="stTide" class="pill"></span>
         <button type="button" id="btnMenu" class="btn">選單</button>
+        <button type="button" id="btnSide" class="btn only-desktop" aria-pressed="true" title="右側欄顯示／隱藏（B 鍵）">側欄</button>
         <button type="button" id="btnCard" class="btn" aria-pressed="true" title="口訣卡顯示／隱藏（K 鍵）">口訣</button>
         <button type="button" id="btnMap" class="btn" aria-pressed="false" title="2D 空拍子畫面（M 鍵）">空拍圖</button>
         <button type="button" id="btnVr" class="btn" aria-pressed="false" title="VR 頭戴裝置，或手機放進 VR 眼鏡（左右分割畫面）">VR</button>
@@ -55,6 +57,7 @@
         <button type="button" class="vrexit" id="btnVrExit">離開 VR</button>
       </div>
 
+      <div class="sidegrip" id="sideGrip" role="separator" aria-orientation="vertical" aria-label="拖曳調整右側欄寬度" tabindex="0"></div>
       <section class="examcard" id="examCard" hidden aria-live="polite">
         <div class="exhead"><b id="exTitle">—</b><span class="extime" id="exTimer">0:00</span><span id="exLost">0</span></div>
         <div class="exdots" id="exDots" aria-hidden="true"></div>
@@ -119,7 +122,8 @@
         <span><kbd>A</kbd><kbd>D</kbd> 轉舵（按住）・<kbd>C</kbd> 回正</span>
         <span><kbd>W</kbd><kbd>S</kbd> 單桿一格・<kbd>Space</kbd> 空檔</span>
         <span><kbd>H</kbd> 喇叭・<kbd>T</kbd> 喊話・<kbd>G</kbd> 竿子</span>
-        <span><kbd>K</kbd> 口訣卡・<kbd>J</kbd> 接手示範・<kbd>V</kbd> 換視角</span>
+        <span><kbd>K</kbd> 口訣卡・<kbd>B</kbd> 側欄・<kbd>J</kbd> 接手示範・<kbd>V</kbd> 換視角</span>
+        <span><kbd>R</kbd> 操作失誤，重來這一科</span>
         <span><kbd>M</kbd> 空拍圖顯示／隱藏・<kbd>O</kbd> 地圖方位・<kbd>F</kbd> 跟隨</span>
         <span><kbd>+</kbd><kbd>−</kbd> 地圖縮放・<kbd>P</kbd> 暫停</span>
         <span><kbd>Backspace</kbd> 回起點</span>
@@ -240,7 +244,8 @@
     <div class="sheet narrow" role="dialog" aria-modal="true" aria-label="暫停">
       <h2>已暫停</h2>
       <button type="button" class="btn primary big" id="btnResume">繼續</button>
-      <button type="button" class="btn big" id="btnRestart">重新開始</button>
+      <button type="button" class="btn big" id="btnRetryPause">重來這一科</button>
+      <button type="button" class="btn big" id="btnRestart">從頭開始</button>
       <button type="button" class="btn big" id="btnHome">回主選單</button>
     </div>
   </div>

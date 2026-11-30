@@ -2,7 +2,7 @@
 
 import { drainEvents, DT } from './physics/world.js';
 import { ITEM_NAMES, EXAM_ITEMS, FIRST_ITEM, LAST_ITEM } from './course/route.js';
-import { createSim, restart, simStep } from './sim/runner.js';
+import { createSim, restart, simStep, retryItem } from './sim/runner.js';
 import { callout, poleAttempt } from './exam/exam.js';
 import { createExamUi } from './ui/examUi.js';
 import { createScoreCard } from './ui/scoreCard.js';
@@ -36,7 +36,7 @@ async function main() {
     boat: 'strategy', tide: course.defaultTide, currentKn: 0.8, windFromDeg: 45, windKn: 8, gustPct: 20,
     orient: 'north', showRoute: true, showMap: false, vibrate: true, start: 0, aim: false,
     gyroMode: 'rate', gyroSens: 1, gyroInvert: null, volume: 70, sndEngine: true, sndAmb: true, sndSfx: true, sound: false,
-    mode: 'demo', loop: true, speed: 1, showCard: true, speech: true, envPreset: 'normal', autoLook: true,
+    mode: 'demo', loop: true, speed: 1, showCard: true, speech: true, envPreset: 'normal', autoLook: true, showSide: true, sideW: 380,
     ...saved,
   };
   settings.gp = { ...GP_DEFAULT, ...(saved.gp || {}), buttons: { ...GP_DEFAULT.buttons, ...(saved.gp?.buttons || {}) } };
@@ -106,9 +106,20 @@ async function main() {
     fb.toast('已接手，換你開（繼續計分）', 'ok');
     updateModeUi();
   };
+  // 操作失誤重來：回到目前這一科的起點（這一科的扣分清掉，前面的成績保留）
+  const retry = () => {
+    if (sim.ap.active || sim.exam.isDemo) return;
+    clearTimeout(loopTimer);
+    const id = retryItem(sim);
+    trail = []; track = track.filter((p) => (p.item ?? 0) < id); trackT = -1;
+    speech.stop(); scoreCard.hide(); setPause(false);
+    fb.toast(sim.mode === 'free' ? '回到起點' : `重來：${id} ${ITEM_NAMES[id]}`, 'ok');
+    updateModeUi();
+  };
   function updateModeUi() {
     const demo = sim.ap.active;
     $('demoBar').hidden = !demo;
+    $('btnRetry').hidden = demo;
     $('stMode').textContent = demo ? '自動示範' : MODE_NAMES[sim.mode] ?? '';
     document.querySelectorAll('[data-speed]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === settings.speed)));
     $('chkLoop').checked = settings.loop;
@@ -163,6 +174,8 @@ async function main() {
   $('btnPause').addEventListener('click', () => setPause(!paused));
   $('btnResume').addEventListener('click', () => setPause(false));
   $('btnRestart').addEventListener('click', () => { setPause(false); reset(); });
+  $('btnRetry').addEventListener('click', retry);
+  $('btnRetryPause').addEventListener('click', retry);
   $('btnHome').addEventListener('click', () => { setPause(false); openHome(true); });
   const panel = $('panel');
   const openPanel = (open) => { panel.classList.toggle('open', open); $('btnPanel').setAttribute('aria-expanded', String(open)); };
@@ -193,6 +206,30 @@ async function main() {
   $('btnMap').addEventListener('click', () => toggleMap());
   $('chkShowMap').addEventListener('change', (e) => toggleMap(e.target.checked));
   $('btnMapBig').addEventListener('click', () => { const big = $('minimapBox').classList.toggle('big'); $('btnMapBig').textContent = big ? '縮小' : '放大'; $('btnMapBig').setAttribute('aria-pressed', String(big)); });
+
+  // 電腦版右側欄：拖拉寬度、顯示／隱藏
+  const stage = $('stage'), grip = $('sideGrip');
+  const applySide = () => {
+    stage.classList.toggle('noside', !settings.showSide);
+    stage.style.setProperty('--side', `${settings.sideW}px`);
+    $('btnSide').setAttribute('aria-pressed', String(settings.showSide));
+  };
+  const toggleSide = (on = !settings.showSide) => { settings.showSide = on; save(); applySide(); };
+  const setSideW = (px) => { settings.sideW = Math.round(Math.max(260, Math.min(px, stage.clientWidth * 0.6))); applySide(); };
+  applySide();
+  $('btnSide').addEventListener('click', () => toggleSide());
+  grip.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); grip.setPointerCapture(e.pointerId); grip.classList.add('drag'); document.body.classList.add('resizing');
+    const move = (ev) => setSideW(stage.getBoundingClientRect().right - ev.clientX);
+    const up = () => { grip.removeEventListener('pointermove', move); grip.classList.remove('drag'); document.body.classList.remove('resizing'); save(); };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', up, { once: true });
+    grip.addEventListener('pointercancel', up, { once: true });
+  });
+  grip.addEventListener('dblclick', () => { setSideW(380); save(); });
+  grip.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); setSideW(settings.sideW + (e.key === 'ArrowLeft' ? 20 : -20)); save(); }
+  });
 
   // 螢幕常亮（駕駛時）
   let wakeLock = null;
@@ -302,7 +339,7 @@ async function main() {
     horn: () => world.events.push({ type: 'horn' }),
     toggleMap: () => toggleMap(),
     cycleView: () => { const cur = scene?.view ?? 'front'; setView(VIEW_KEYS[(VIEW_KEYS.indexOf(cur) + 1) % VIEW_KEYS.length]); },
-    say: doSay, pole: doPole, toggleCard: () => toggleCard(), takeOver,
+    say: doSay, pole: doPole, toggleCard: () => toggleCard(), takeOver, retry, toggleSide: () => toggleSide(),
     onDrive: () => { if (sim.ap.active) takeOver(); },
   });
 
@@ -390,9 +427,9 @@ async function main() {
   $('btnVrExit').addEventListener('click', exitVr);
   $('view3d').addEventListener('click', () => { if (scene?.vr.state.mode === 'stereo') scene.vr.recenter(); });
 
-  // 開啟時：背景先跑自動示範，前面蓋主選單
+  // 以自動示範為主：開啟就直接播自動示範（循環），要考試或練習再按「選單」；隨時可以接手
   startSession('demo');
-  openHome(true);
+  fb.toast('自動示範中：按「接手」自己開，「選單」換模式', 'ok');
 
   // ---------- 主迴圈：固定步長 1/120 秒 ----------
   const aimLine = $('aimLine');

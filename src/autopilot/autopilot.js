@@ -100,6 +100,18 @@ function creepThrottle(ap, w, v, vT, M, dt, maxAdd) {
   v.sI = clamp((v.sI || 0) + (err > 0.15 ? 180 : err < -0.2 ? -260 : 0) * dt, 0, maxAdd);
   return { rpm: w.boat.idleRpm + Math.min(v.sI, maxAdd), tooFast: v.sI <= 0 && err < -0.25 };
 }
+/** 平均風（不含陣風）吹離碼頭的分量（m/s；碼頭在 y＝0、外側 +y） */
+function offDockWind(w) {
+  const e = w.env, kn = e.windKn ?? 0;
+  const to = (e.windFromDeg ?? 0) + 180 - (e.site?.plusYBearing ?? 0);
+  return kn * 0.5144 * fv(to)[1];
+}
+/** 平均風沿著靠妥航向（hB）的分量（m/s；正＝順風） */
+function alongDockWind(w) {
+  const e = w.env, kn = e.windKn ?? 0;
+  const d = fv((e.windFromDeg ?? 0) + 180 - (e.site?.plusYBearing ?? 0)), f = fv(w.route.obj.hB);
+  return kn * 0.5144 * (d[0] * f[0] + d[1] * f[1]);
+}
 export const EXAM_KN = 18;
 const phase = (ap, ph) => { ap.ph = ph; ap.tPh = ap.t; };
 const stepIdxOf = (ex, id) => ex.cur.steps.findIndex((s) => s.id === id);
@@ -393,7 +405,11 @@ const HANDLERS = {
       const hErr = Math.abs(angleDiff(w.vessel.h, hT));
       // 10 m 外：風大時依對地速度補油；10 m 內只能怠速附近（考試規定不能加油）
       // 船頭離碼頭邊（y＝0）的距離；船頭還沒進碼頭範圍時 bowDock 是無限大，用 y 先估
-      if (v.strongOff == null) v.strongOff = (w.last?.wind?.[1] ?? 0) > 5;
+      if (v.strongOff == null) {
+        v.strongOff = offDockWind(w) > 5;
+        // 頂風（靠妥航向逆風）：船頭頂住碼頭當支點轉進來；順風：船會一直順著碼頭滑，改用倒車拉船尾
+        v.pivot = v.strongOff && alongDockWind(w) < 1;
+      }
       const bd = Math.min(M.bowDock, M.bow[1]);
       const near = bd <= 10.5;
       // 14 m 起就收到怠速附近，轉速降下來時剛好進 10 m
@@ -402,7 +418,10 @@ const HANDLERS = {
       if (v.sI > cap) v.sI = cap;
       const ct = creepThrottle(ap, w, v, near ? 0.55 : bd <= 18 ? 0.8 : 1.2, M, dt, cap);
       let g = v.g || 'D';
-      if (near && v.strongOff) g = M.sog > (relaxed ? (bd < 4 ? 0.7 : 1.0) : 0.75) ? 'R' : 'D'; // 強風：空檔會被風吹偏船頭，一直掛 D 保持舵效，太快才倒車
+      // 強風：空檔會被風吹偏船頭，一直掛 D 保持舵效；快到碼頭時衝向碼頭的速度太快才短暫倒車（要輕輕頂上碰墊）
+      const vIn = -M.vg[1];
+      if (near && v.pivot) g = (bd < 6 && vIn > 0.2) || M.sog > 0.9 ? 'R' : 'D';
+      else if (near && v.strongOff) g = M.sog > (relaxed ? (bd < 4 ? 0.7 : 1.0) : 0.75) ? 'R' : 'D';
       else if (near) g = M.sog > 0.85 ? 'R' : (hErr > 10 && M.sog < 0.7) || (v.sI > 60 && M.sog < 0.6) ? 'D' : 'N';
       else if (bd <= 18) g = hErr > 8 || M.sog < 0.6 || v.sI > 60 ? 'D' : 'N';
       else g = M.sog > 1.3 && hErr < 8 && ct.tooFast ? 'N' : 'D';
@@ -411,8 +430,19 @@ const HANDLERS = {
       const rpmD = relaxed && M.sog < 0.8 ? Math.max(ct.rpm, b.idleRpm + clamp(30 * hErr, 0, 700)) : ct.rpm;
       go(ap, v.g, v.g === 'R' ? 1300 : v.g === 'D' ? rpmD : 0);
       // 強風往外吹（碼頭外側 +y）：怠速推力壓不住船頭，45° 一路靠到船頭貼近碼頭，再用倒車把船尾拉進來
+      if (v.pivot) { if (M.dockDist <= 0.5) { v.g = null; phase(ap, 'pivot'); } return; }
       const offAt = v.strongOff ? (relaxed ? 2.4 : 1.8) : w.boatKey === 's168' ? 3.5 : 4.0;
       if (M.dockDist <= offAt) { phase(ap, 'off'); v.h0 = w.vessel.h; }
+    } else if (ap.ph === 'pivot') {
+      // 強風把船吹離碼頭時的靠法：船頭輕輕頂住碼頭碰墊當支點，D 檔＋離岸舵，
+      // 推力把船尾推向碼頭（船頭被推力壓在碼頭上，不會被風吹開）；越接近平行舵越回正，擺平就空檔
+      const bowIn = angleDiff(o.hB, w.vessel.h) * shore > 0;
+      const ang = M.dockAngle, rD = w.vessel.r * R2D * shore; // rD＜0：船頭往外轉（船尾往碼頭）
+      steer(w, bowIn ? off * clamp(ang / 6 + 0.25 * rD, 0.3, 3) : 0);
+      go(ap, 'D', b.idleRpm + (throttleRelaxed(w) ? 450 : 220));
+      // 船尾轉進來的角速度越快越早放空檔（讓它自己擺平），避免船尾撞上碼頭
+      if (ang <= 5 + 3.5 * Math.abs(rD) || !bowIn) { if (M.dockDist <= 1.5) { phase(ap, 'final'); return; } }
+      if (M.dockDist > 3 || ap.t - ap.tPh > 25) { v.g = null; v.settling = false; phase(ap, 'redo'); }
     } else if (ap.ph === 'off') {
       // 離岸舵：D 怠速推一下，船頭轉向與碼頭平行
       if (v.strongOff) {

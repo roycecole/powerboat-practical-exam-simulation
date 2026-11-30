@@ -38,6 +38,30 @@ export function restart(sim, { mode = sim.mode, startItem = sim.startItem, boatK
   startExam(sim.exam, w);
 }
 
+/**
+ * 操作失誤重來：回到目前這一科的起點，由使用者重新開這一科。
+ * 這一科（含之後）的成績與扣分清掉，前面科目的成績保留。回傳重來的科目編號。
+ */
+export function retryItem(sim) {
+  const w = sim.world, ex = sim.exam;
+  if (sim.mode === 'free') { restart(sim); return sim.startItem; }
+  const id = ex.cur?.id ?? ex.results.at(-1)?.id ?? sim.startItem;
+  const mode = sim.mode === 'demo' ? 'exam' : sim.mode;
+  const keepResults = ex.results.filter((r) => r.id < id), keepPen = ex.penalties.filter((p) => p.item < id);
+  if (id <= FIRST_ITEM) { restart(sim, { mode, startItem: id }); return id; }
+  const p = itemStartPose(w.route, id);
+  Object.assign(w.vessel, { x: p.x, y: p.y, h: p.h, u: 0, v: 0, r: 0 });
+  Object.assign(w.controls, { lever: 0, wheel: 0, wheelTarget: null, centering: false });
+  w.lines = []; w.moored = false;
+  Object.assign(w.engine, { gear: 'N', pending: null, engageTimer: 0, rpm: w.boat.idleRpm, lastGear: null, neutralSince: -Infinity });
+  sim.mode = mode; ex.mode = mode; ex.isDemo = false; ex.startItem = id;
+  w.events.length = 0;
+  startExam(ex, w);
+  ex.results = keepResults; ex.penalties = keepPen;
+  sim.ap = createAutopilot(); sim.ap.active = false;
+  return id;
+}
+
 /** 把船放到某科起點並從那一科繼續（自動示範卡住時使用） */
 export function jumpToItem(sim, id) {
   const w = sim.world, ex = sim.exam;

@@ -96,3 +96,25 @@ test('強風（16 節以上）靠岸 10 m 內放寬加油限制，口訣卡顯�
   simStep(sim, DT);
   assert.match(examView(sim.exam, sim.world).note, /強風/);
 });
+
+test('操作失誤重來：回到這一科起點、由使用者操作，前面科目成績保留', async () => {
+  const { retryItem } = await import('../src/sim/runner.js');
+  const sim = createSim({ boats, course, mnemonics, boatKey: 's168', env: { tide: 'flood', windKn: 0, currentKn: 0, gustPct: 0 }, mode: 'demo', seed: 1 });
+  let t = 0;
+  while (t < 600 && !(sim.exam.cur?.id === 3 && sim.exam.phase === 'run')) { simStep(sim, DT); t += DT; }
+  const before = sim.exam.results.map((r) => r.id);
+  assert.ok(before.includes(1) && before.includes(2));
+  for (let i = 0; i < 240; i++) simStep(sim, DT);
+  sim.exam.penalties.push({ item: 3, points: 5, reason: '測試' });
+  const id = retryItem(sim);
+  assert.equal(id, 3);
+  assert.equal(sim.ap.active, false);
+  assert.equal(sim.exam.cur.id, 3);
+  assert.deepEqual(sim.exam.results.map((r) => r.id), before);
+  assert.ok(sim.exam.penalties.every((p) => p.item < 3));
+  // 離岸重來：纜繩重新綁上
+  const sim1 = createSim({ boats, course, mnemonics, boatKey: 's168', env: { tide: 'flood' }, mode: 'exam', seed: 1 });
+  for (let i = 0; i < 600; i++) simStep(sim1, DT);
+  assert.equal(retryItem(sim1), 1);
+  assert.ok(sim1.world.lines.length >= 2 && sim1.world.lines.every((l) => l.attached));
+});
