@@ -441,3 +441,5 @@ button, .btn, select, input { touch-action: manipulation; }
 }
 .boatcard[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .boatcard[aria-pressed="true"] small { color: inherit; opacity: .85; }
+.homelink { font-size: 13px; font-weight: 700; color: var(--accent); text-decoration: none; padding: 4px 8px; }
+.homelink:hover, .homelink:focus-visible { text-decoration: underline; }

@@ -2,6 +2,8 @@
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>美佳碼頭模擬器設計稿</title>
 <meta name="claude:viewport-fit-sides" content="cover">
+<link rel="icon" href="../../icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="../../icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
@@ -242,6 +244,31 @@ td.num{white-space:nowrap}
 .aim-t{fill:var(--ink);font-size:10px;font-family:var(--font-body)} .aim-t.r{fill:var(--route)}
 footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
 @media (prefers-reduced-motion: reduce){*{scroll-behavior:auto}}
+/* 推估與待確認放在 App 空拍子畫面下方 */
+.stack{display:grid;gap:16px}
+.stack table{min-width:0}
+/* 平面圖全螢幕（手機看細節） */
+.map-scroll.full{position:fixed;inset:0;z-index:50;margin:0;border:0;border-radius:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+.map-scroll.full #map{height:100%}
+.map-scroll.full .mapctl{top:calc(8px + env(safe-area-inset-top,0px));left:calc(8px + env(safe-area-inset-left,0px))}
+.mapctl button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+body.mapfull{overflow:hidden}
+/* 手機：按鈕排版 100% 寬 */
+@media (max-width:640px){
+  .toc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .toc a,.toc .btn{text-align:center;padding:9px 8px;font-size:14px;border-radius:999px}
+  .toc a:first-child,.toc .btn{grid-column:1/-1}
+  .toolbar{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+  .tgroup{display:grid;grid-template-columns:4.2em minmax(0,1fr);gap:8px;width:100%}
+  .seg{display:flex;width:100%}
+  .seg button{flex:1 1 0;min-width:0;padding:9px 4px;white-space:normal;line-height:1.3}
+  .tplay{grid-template-columns:minmax(0,1fr) auto auto}
+  .tplay #play{padding:9px 12px}
+  .tplay select{padding:8px}
+  .chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .chips button{padding:8px 10px;text-align:left}
+  .chips button:first-child{grid-column:1/-1;text-align:center}
+}
 </style>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -305,7 +332,7 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
         <div class="seg" data-k="boat"><button type="button" id="b-st" data-v="strategy" aria-pressed="true">戰略 9.5 m</button><button type="button" id="b-168" data-v="s168" aria-pressed="false">168 7.5 m</button></div></div>
       <div class="tgroup"><span class="tlabel">圖層</span>
         <div class="seg" data-k="dims"><button type="button" id="d-off" data-v="off" aria-pressed="true">路線</button><button type="button" id="d-on" data-v="on" aria-pressed="false">加尺寸</button></div></div>
-      <div class="tgroup">
+      <div class="tgroup tplay">
         <button type="button" class="btn primary" id="play">▶ 播放動線</button>
         <label class="tlabel" for="speed">速度</label>
         <select id="speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select>
@@ -314,7 +341,7 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
     <div class="chips" id="chips" role="group" aria-label="選擇科目"></div>
 
     <div class="map-scroll">
-      <div class="mapctl" role="group" aria-label="平面圖縮放"><button type="button" id="zIn" aria-label="放大">＋</button><button type="button" id="zOut" aria-label="縮小">−</button><button type="button" id="zReset">重置</button></div>
+      <div class="mapctl" role="group" aria-label="平面圖縮放"><button type="button" id="zIn" aria-label="放大">＋</button><button type="button" id="zOut" aria-label="縮小">−</button><button type="button" id="zReset">重置</button><button type="button" id="zFull" aria-pressed="false">全螢幕</button></div>
       <svg id="map" role="img" aria-label="美佳碼頭術科場地與考試路線俯視圖"></svg>
       <span class="maphint">拖曳移動・滾輪或雙指縮放</span>
     </div>
@@ -341,7 +368,7 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
     <h3>十個科目路線摘要</h3>
     <div class="table-scroll"><table id="summary"></table></div>
 
-    <div class="two">
+    <div class="stack">
       <div>
         <h3>App 內的 2D 空拍子畫面</h3>
         <div class="table-scroll"><table>
@@ -1096,6 +1123,10 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
   document.getElementById('zIn').addEventListener('click',()=>zoomCenter(1.5));
   document.getElementById('zOut').addEventListener('click',()=>zoomCenter(1/1.5));
   document.getElementById('zReset').addEventListener('click',resetCam);
+  const zFull=document.getElementById('zFull'), mapBox=mapEl.parentElement;
+  const setFull=on=>{mapBox.classList.toggle('full',on);document.body.classList.toggle('mapfull',on);zFull.setAttribute('aria-pressed',String(on));zFull.textContent=on?'關閉全螢幕':'全螢幕';applyCam();};
+  zFull.addEventListener('click',()=>setFull(!mapBox.classList.contains('full')));
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&mapBox.classList.contains('full'))setFull(false);});
   const playBtn=document.getElementById('play');
   document.getElementById('speed').addEventListener('change',e=>{st.speed=parseFloat(e.target.value)||2;});
   let last=0;
