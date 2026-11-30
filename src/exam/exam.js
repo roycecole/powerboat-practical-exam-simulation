@@ -115,7 +115,7 @@ export function expectedSay(ex, w) {
   return fill(st.say, textVars(w.route, w.boat));
 }
 
-/** 喊話：自動示範或使用者按「喊話」。叭叭叭＝鳴笛三短聲 */
+/** 喊話：自動示範或使用者按「喊話」。「叭、叭、叭」＝考生喊出三聲，等同鳴笛三短聲 */
 export function callout(ex, w) {
   const text = expectedSay(ex, w);
   if (!text) { w.events.push({ type: 'callout', text: '（現在不用喊）', extra: true }); return false; }
@@ -123,8 +123,9 @@ export function callout(ex, w) {
   st.saidAt = ex.t;
   if (st.release) releaseLine(w, st.release); // 喊「後纜收」「前纜收」→ 解開那條纜
   ex.callouts.push({ item: ex.cur.id, step: st.id, text, t: ex.t });
-  if (st.say === '叭叭叭') { for (let i = 0; i < 3; i++) ex.pendingHorns.push(ex.t + i * 0.45); }
-  else w.events.push({ type: 'callout', text });
+  // 考生喊出「叭、叭、叭」三聲：顯示並念出來，同時記成三短聲（倒車前要有）
+  if (/^叭、?叭、?叭$/.test(st.say || '')) { for (let i = 0; i < 3; i++) ex.pendingHorns.push(ex.t + i * 0.45); }
+  w.events.push({ type: 'callout', text });
   return true;
 }
 

@@ -209,7 +209,7 @@ function autoSay(ap, w, ex) {
   const it = ex.cur, st = it.steps[it.stepIdx];
   const text = expectedSay(ex, w);
   if (!text || !st) return;
-  if (it.id === 1 && st.id === 'horn') return; // 叭叭叭由離岸流程控制
+  if (it.id === 1 && st.id === 'horn') return; // 「叭、叭、叭」由離岸流程控制
   const key = `${it.serial}:${it.stepIdx}`;
   if (ap.sayKey !== key) { ap.sayKey = key; ap.saySince = ap.t; }
   if (st.sayAfter && st.condAt == null) return;

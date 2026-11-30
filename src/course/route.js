@@ -82,7 +82,7 @@ export function buildRoute(tide, boat, C) {
   seg(i1, 'rev', rt, 8);
   const E1 = rt.at(-1), revY = E1.y;
   cp(i1, bowP, `向岸舵（${shoreDir}）打滿、進檔不加油`);
-  cp(i1, c1, '船尾開大於 45 度，喊「前纜收」'); cp(i1, c1, '空檔 → 離岸舵（回正），說「叭叭叭」');
+  cp(i1, c1, '船尾開大於 45 度，喊「前纜收」'); cp(i1, c1, '空檔 → 離岸舵（回正），喊「叭、叭、叭」三聲');
   cp(i1, add(c1, mul(fv(h45), -3)), 'R 檔加油到 18 節的位置');
   cp(i1, c2, `退後離岸約 10 公尺 → 向岸舵（${shoreDir}）打滿`);
   cp(i1, [E1.x, E1.y], '快跟碼頭平行 → 離岸舵（回正）'); cp(i1, [E1.x, E1.y], '科目完成，接續直線倒車');
