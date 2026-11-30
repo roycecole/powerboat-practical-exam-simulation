@@ -29,6 +29,7 @@ export function attachKeyboard(getWorld, actions) {
       case 'g': if (!e.repeat) actions.pole?.(); break;
       case 'k': actions.toggleCard?.(); break;
       case 'b': actions.toggleSide?.(); break;
+      case 'i': actions.toggleHud?.(); break;
       case 'r': if (!e.repeat) actions.retry?.(); break;
       case 'j': actions.takeOver?.(); break;
       case 'p': actions.togglePause(); break;

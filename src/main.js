@@ -36,7 +36,7 @@ async function main() {
     boat: 'strategy', tide: course.defaultTide, currentKn: 0.8, windFromDeg: 45, windKn: 8, gustPct: 20,
     orient: 'north', showRoute: true, showMap: false, vibrate: true, start: 0, aim: false,
     gyroMode: 'rate', gyroSens: 1, gyroInvert: null, volume: 70, sndEngine: true, sndAmb: true, sndSfx: true, sound: false,
-    mode: 'demo', loop: true, speed: 1, showCard: true, speech: true, envPreset: 'normal', autoLook: true, showSide: true, sideW: 380,
+    mode: 'demo', loop: true, speed: 1, showCard: true, speech: true, envPreset: 'normal', autoLook: true, showSide: true, sideW: 380, showHud: false,
     ...saved,
   };
   settings.gp = { ...GP_DEFAULT, ...(saved.gp || {}), buttons: { ...GP_DEFAULT.buttons, ...(saved.gp?.buttons || {}) } };
@@ -209,6 +209,15 @@ async function main() {
   $('chkShowMap').addEventListener('change', (e) => toggleMap(e.target.checked));
   $('btnMapBig').addEventListener('click', () => { const big = $('minimapBox').classList.toggle('big'); $('btnMapBig').textContent = big ? '縮小' : '放大'; $('btnMapBig').setAttribute('aria-pressed', String(big)); });
 
+  // 儀表數據（對地速度、轉速、檔位…）：預設隱藏，實際考試只看得到駕駛台的船速錶
+  const toggleHud = (on = !settings.showHud) => {
+    settings.showHud = on; save();
+    $('stage').classList.toggle('nohud', !on);
+    $('chkHud').checked = on;
+  };
+  toggleHud(settings.showHud);
+  $('chkHud').addEventListener('change', (e) => toggleHud(e.target.checked));
+
   // 電腦版右側欄：拖拉寬度、顯示／隱藏
   const stage = $('stage'), grip = $('sideGrip');
   const applySide = () => {
@@ -341,7 +350,7 @@ async function main() {
     horn: () => world.events.push({ type: 'horn' }),
     toggleMap: () => toggleMap(),
     cycleView: () => { const cur = scene?.view ?? 'front'; setView(VIEW_KEYS[(VIEW_KEYS.indexOf(cur) + 1) % VIEW_KEYS.length]); },
-    say: doSay, pole: doPole, toggleCard: () => toggleCard(), takeOver, retry, toggleSide: () => toggleSide(),
+    say: doSay, pole: doPole, toggleCard: () => toggleCard(), takeOver, retry, toggleSide: () => toggleSide(), toggleHud: () => toggleHud(),
     onDrive: () => { if (sim.ap.active) takeOver(); },
   });
 
