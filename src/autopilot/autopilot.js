@@ -410,7 +410,9 @@ const HANDLERS = {
       const aR = 1.2 * TUNING.revThrustEff * b.hydro.tMax * b.hydro.tiR / b.hydro.mx;
       const rStop = (v2) => (v2 * v2) / (2 * aR) + 1.0;
       // 數位控制空檔滑不遠：空檔滑到停點後面一點點，再倒車往後退，讓球停在駕駛右手邊
-      const over = 0.5; // 滑過停點的距離（m）：太多球會跑到船尾引擎旁
+      // 滑過停點的距離（m）：太多球會跑到船尾引擎旁。橫風往外吹時提早 1 m 停：球停在右舷中段，
+      // 不用再倒車往回挪（倒車那幾秒會被吹離、竿子碰不到）
+      const over = crossWind(w, sA) < -2.5 ? -1.0 : 0.5;
       if (!v.st) v.st = M.sogKn > 12 ? 'fast' : 'D'; // 重來（慢速）就直接怠速進檔接近
       if (v.st === 'fast' && d < 1.5 * b.L + glideGround(w, 4.4, fA) + 1) v.st = 'D';
       // 球不在右舷該在的位置（高速出彎偏掉）：早一點收到 D 檔，慢下來才修得回來
