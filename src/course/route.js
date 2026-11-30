@@ -186,24 +186,21 @@ export function buildRoute(tide, boat, C) {
   const refPosts = [];
   for (let k = 0; k < (RP.count ?? 6); k++) refPosts.push(P(aimXb + RP.spacing * (1 - k), RP.y));
   const aimPost = P(aimXb, RP.y);
-  const dhD = -m * 45, rr = 10, sgn = dhD > 0 ? -1 : 1, h0 = H(270);
-  const cc = sub(lS, mul(sv(hD), sgn * rr)), aStart = add(cc, mul(sv(h0), sgn * rr)), laneY = aStart[1];
   const Wt = sub(sub(M, mul(fv(hA), 10)), mul(sv(hA), B / 2 + 2.5));
   seg(i8, 'rev', posesFromPath(line(stopC, Wt, 8), 'rev'), 3);
   seg(i8, 'hold', [pose(Wt, hA), pose(Wt, hA)], 3.2);
-  const ax = m * aStart[0]; // 退潮基準座標下的進彎點
-  // 回航：從待命點斜斜開到 45° 進岸線起點前的回航線（點位跟著搜救球位置走）
-  const wb = m * Wt[0], mid = P((wb + ax + 45) / 2, (Wt[1] + laneY) / 2);
-  seg(i8, 'fwd', posesFromPath(catmull([Wt, mid, P(ax + 45, laneY), P(ax + 20, laneY), aStart], 10), 'fwd'), 16);
-  seg(i8, 'fwd', arcTurn(cc, rr, h0, dhD), 6);
-  seg(i8, 'fwd', posesFromPath(line(lS, cA, 10), 'fwd'), 4);
+  // 回航：從待命點順順地彎進一條很長的 45° 直線（約 45 m），沿著直線直接靠岸（船開得出來的彎，不用急轉）
+  const L45 = 45, lS2 = sub(cA, mul(fv(hD), L45)), pre = sub(lS2, mul(fv(hD), 20));
+  const mid = [(Wt[0] + pre[0]) / 2, (Wt[1] + pre[1]) / 2];
+  seg(i8, 'fwd', posesFromPath(catmull([Wt, mid, pre, lS2], 10), 'fwd'), 16);
+  seg(i8, 'fwd', posesFromPath(line(lS2, cA, 15), 'fwd'), 6);
   const bl = [];
   for (let k = 0; k <= 16; k++) { const t = k / 16, e = t * t * (3 - 2 * t); bl.push({ x: cA[0] + (berthC[0] - cA[0]) * e, y: cA[1] + (berthC[1] - cA[1]) * e, h: norm(hD + (hB - hD) * e) }); }
   seg(i8, 'blend', bl);
   const bow10 = sub(pole, mul(fv(hD), 14.14)), c10 = sub(bow10, mul(fv(hD), L2));
   cp(i8, add(stopC, mul(fv(hA), -6)), '科目完成後，倒退到搜救球後方待命');
   cp(i8, Wt, '自己控船、頂流保持位置；考官說「科目靠岸」才開始靠岸');
-  cp(i8, lS, `45 度進岸，對準碼頭黃色柱子（${m === 1 ? '左' : '右'}邊第二根）`); cp(i8, c10, '船頭距碼頭 10 公尺：D 檔（減速）');
+  cp(i8, lS2, `45 度直線進岸，對準碼頭黃色柱子（${m === 1 ? '左' : '右'}邊第二根）`); cp(i8, c10, '船頭距碼頭 10 公尺：D 檔（減速）');
   cp(i8, cA, `3–5 公尺：離岸舵（${offDir}）`);
   cp(i8, [bl[8].x, bl[8].y], `船頭轉動時：空檔 → 向岸舵（${shoreDir}）→ R 檔煞停 → 空檔`);
   cp(i8, berthC, '停好後回正舵');
@@ -223,7 +220,7 @@ export function buildRoute(tide, boat, C) {
   return {
     tide, m, items, turnR, awayDir, shoreDir, offDir,
     obj: {
-      pole, refPosts, aimPost, berth, berthC, revY, laneY, back, revEnd, M, uC, waitP: Wt,
+      pole, refPosts, aimPost, berth, berthC, revY, laneY: lS2[1], back, revEnd, M, uC, waitP: Wt,
       buoys: C.buoysS.map((b) => ({ p: P(b.x, b.y), red: b.red, r: C.buoyRadius })),
       mobR: C.mobRadius,
       dock: { x0: Math.min(m * C.dock.x0, m * C.dock.x1), x1: Math.max(m * C.dock.x0, m * C.dock.x1), width: C.dock.width },

@@ -557,8 +557,10 @@ const HANDLERS = {
       if (v.avoid && (lb.fwd < -4 || distP(M.pos, avP) < 8)) { v.avoid = false; v.avoidSide = null; v.avoidH = null; }
       // 接近 45° 線（60 m 內）：瞄「船投影到線上的點再往前 20 m」，順著線併進去，到線上時船頭已經對齊
       const tL = (M.pos[0] - o.cA[0]) * fD[0] + (M.pos[1] - o.cA[1]) * fD[1];
-      const capP = [o.cA[0] + fD[0] * Math.min(tL + 20, -10), o.cA[1] + fD[1] * Math.min(tL + 20, -10)];
-      const aim = v.avoid ? avP : (dl < 60 && !v.redone) ? capP : P1;
+      // 併線看的距離跟著速度變長，不會斜切過線；船越長越重轉得越慢，看得越遠（168 約 3.5 秒、戰略約 6.5 秒）
+      const lookC = Math.max(20, clamp(3.5 + (b.L - 7.5) * 1.5, 3, 7) * M.sog);
+      const capP = [o.cA[0] + fD[0] * Math.min(tL + lookC, -10), o.cA[1] + fD[1] * Math.min(tL + lookC, -10)];
+      const aim = v.avoid ? avP : (dl < 120 && !v.redone) ? capP : P1;
       // 第一次進岸：不先原地打滿舵對角度，接到口令就 18 節前進，邊開邊小舵量修正航向
       // 搜救球還在船頭前方附近（待命時船頭對著球）：先怠速、正常打舵繞開，過了球才 18 節、小舵量
       const nearBank = (o.bankFarY ?? 175) - M.pos[1] < 35 && fv(w.vessel.h)[1] > 0.2; // 船頭朝對岸、離對岸 35 m 內：先怠速轉開
