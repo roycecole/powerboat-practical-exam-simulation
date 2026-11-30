@@ -405,7 +405,6 @@ button, .btn, select, input { touch-action: manipulation; }
 @media (orientation: portrait) { .views button { width: 38px; min-width: 0; padding: 3px 0; } }
 
 /* ---------- 方向盤：雙擊回正的提示 ---------- */
-.wheelhint { font-size: 10px; color: var(--muted); white-space: nowrap; }
 
 /* ---------- 手機（直向、橫向；寬螢幕電腦版不套用）：方向盤置中、左邊放考試對話 ---------- */
 @media not all and (min-width: 1100px) and (orientation: landscape) {
