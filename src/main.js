@@ -33,7 +33,7 @@ async function main() {
   const [boats, course, mnemonics] = await Promise.all([loadJSON('data/boats.json'), loadJSON('data/course.json'), loadJSON('data/mnemonics.json')]);
   const saved = store.get('settings', {});
   const settings = {
-    boat: 'strategy', tide: course.defaultTide, currentKn: 0.8, windFromDeg: 45, windKn: 8, gustPct: 20,
+    boat: 's168', tide: course.defaultTide, currentKn: 0.8, windFromDeg: 45, windKn: 8, gustPct: 20,
     orient: 'north', showRoute: true, showMap: false, vibrate: true, start: 0, aim: false,
     gyroMode: 'rate', gyroSens: 1, gyroInvert: null, volume: 70, sndEngine: true, sndAmb: true, sndSfx: true, sound: false,
     mode: 'demo', loop: true, speed: 1, showCard: true, speech: true, envPreset: 'normal', autoLook: true, showSide: true, sideW: 380, showHud: false, buoyGlow: true,
