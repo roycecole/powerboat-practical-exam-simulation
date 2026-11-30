@@ -31,6 +31,12 @@ function passed(c, x0, dir) {
   return (px - x0) * dir < 0 && (c.s.x - x0) * dir >= 0;
 }
 
+/** 直線倒車：船（重心）倒退過了後退點、且橫向在 8 m 內 → 考官喊「科目完成」 */
+function reachedBack(c) {
+  const o = c.o, dir = Math.sign(o.revEnd[0] - o.E1[0]);
+  return (c.s.x - o.back[0]) * dir >= 0 && Math.abs(c.s.y - o.back[1]) <= 8;
+}
+
 export const ITEMS = [
   // 0 開始
   {
@@ -85,7 +91,7 @@ export const ITEMS = [
     steps: {
       align: (c) => c.it.age > 0.8 && sternTowerErr(c) <= 4,
       fix: (c) => c.it.dist >= 20,
-      back: (c) => distP(c.M.pos, c.o.back) <= 8 && c.gear !== 'R' && c.M.sog < 0.5,
+      back: (c) => reachedBack(c), // 倒退到後退點，考官喊「科目完成」（不用停住）
     },
     update(c) {
       const o = c.o, v = c.it.v, dir = Math.sign(o.revEnd[0] - o.E1[0]);
@@ -96,14 +102,13 @@ export const ITEMS = [
         if (dev > 2.5 && !v.off) { v.off = true; c.pen(3, `直線倒車偏離航道 ${dev.toFixed(1)} m`, 'dev' + Math.floor(c.it.age / 10)); }
         if (dev < 1.5) v.off = false;
       }
-      // 中途改 D 扣分；到後退點附近短暫進 D 把船停住是正常動作
+      // 中途改 D 扣分
       if (c.gear === 'D' && distP(c.M.pos, o.back) > 12) c.pen(3, '直線倒車中途改前進檔', 'gearD');
       // 船尾要一直對著最高大樓（對齊之後偏超過 8° 扣分）
       v.devT = c.it.stepIdx >= 1 && c.gear === 'R' && sternTowerErr(c) > 10 ? (v.devT || 0) + c.dt : 0;
       if (v.devT > 1.5) c.pen(2, `倒車時船尾偏離目標 ${Math.round(sternTowerErr(c))}°`, 'towerdev');
-      if ((c.s.x - o.back[0]) * dir > 15 && !v.over) { v.over = true; c.pen(2, '沒在後退點停住', 'over'); }
     },
-    done: (c) => (distP(c.M.pos, c.o.back) <= 8 && c.gear !== 'R' && Math.hypot(c.s.u, c.s.v) < 0.5) || c.it.v.over, // 停住＝對水不動（有水流時船會跟著流漂）
+    done: (c) => reachedBack(c),
   },
 
   // 3 S 型

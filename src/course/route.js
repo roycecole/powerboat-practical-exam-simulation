@@ -93,7 +93,7 @@ export function buildRoute(tide, boat, C) {
   seg(i2, 'rev', posesFromPath(line([E1.x, E1.y], back, 22), 'rev'), 6);
   cp(i2, [E1.x + m * 4, revY], '回頭看船尾，對齊最高大樓');
   cp(i2, [(E1.x + back[0]) / 2, revY], '保持直線：偏了就修，打舵方向＝船尾轉向');
-  cp(i2, back, '倒退到後退點，空檔、停住');
+  cp(i2, back, '倒退到後退點，考官說「科目完成」：空檔 → D 檔、油門直接 18 節');
   i2.done = pose(back, hB); i2.doneText = '直線倒退到後退點';
 
   // 3 S 型：先往外側（離開碼頭）出去，再往碼頭側靠，第 1 顆從碼頭側通過

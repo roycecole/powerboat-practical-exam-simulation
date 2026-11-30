@@ -196,6 +196,8 @@ export function updateAutopilot(ap, w, ex, dt) {
   const M = metrics(w);
   const fn = HANDLERS[it.id];
   if (fn && ex.phase === 'run') fn(ap, w, ex, M, dt);
+  // 直線倒車：考官一說「科目完成」就空檔（不用等下一科口令）
+  if (it.id === 2 && ex.phase === 'between') { go(ap, 'N'); steer(w, 0); }
   // 人員收救：球靠近舷外機（3 m 內）一律空檔
   if (it.id === 7 && ex.phase === 'run' && distP(M.stern, w.route.obj.M) < 2.5) go(ap, 'N');
   applyGear(ap, w, dt);
@@ -274,26 +276,9 @@ const HANDLERS = {
     // 倒退方向＝船尾看出去的最高大樓方向，再加上橫向偏差的小修正
     const toTower = bearing(M.stern, o.tower);
     const want = norm(toTower + clamp(1.2 * e + 4 * eDot, -6, 6));
-    const remain = (M.pos[0] - o.back[0]) * fB[0] + (M.pos[1] - o.back[1]) * fB[1]; // 還要倒退多遠
-    const astern = -(M.vg[0] * fB[0] + M.vg[1] * fB[1]);                              // 往後退的速度
-    if (v.stopping || (remain < astern * astern / 3 + 0.6 && astern > 0.3) || remain < 2.0) { // 數位控制進 D 煞得快（約 1.5 m/s²）
-      // 到後退點：進 D 把船停住，船頭保持方向；停住就空檔
-      // 進 D 一次把船停住，停了就空檔，不再換檔
-      v.stopping = true;
-      if (!v.stopped && astern < 0.15) v.stopped = true;
-      go(ap, v.stopped ? 'N' : 'D', v.stopped ? 0 : 1500);
-      steer(w, w.engine.gear === 'D' ? fwdWheel(w, o.hB) : 0);
-      return;
-    }
-    // 怠速倒車約 7–8 節太快：用離合（R／空檔交替）控速，遠處約 4 節、接近後退點約 2.5 節
-    // 倒車時舵效強：角速度阻尼加大避免左右擺；有風時加積分，把船尾一直拉回大樓
+    // 倒檔怠速（約 7 節）一路退到後退點，不用停；考官說「科目完成」後由 S 型接手：空檔 → D、油門直接 18 節
     const hErr = angleDiff(norm(w.vessel.h + 180), want);
-    // 怠速倒車（約 7–8 節）一路退，算好滑行距離就空檔滑到後退點（倒退時船尾頂水，減速快）
-    if (!v.glide && !v.reGlideT && remain < glideDistRev(w.boat, astern) + 2) v.glide = true;
-    // 空檔滑行時被風流吹偏太多：再掛一次倒檔修正
-    if (v.glide && remain > 10 && (Math.abs(e) > 1.8 || Math.abs(hErr) > 12)) { v.glide = false; v.reGlideT = ap.t + 3; }
-    if (v.reGlideT && ap.t > v.reGlideT && Math.abs(e) < 1 && Math.abs(hErr) < 6) { v.glide = true; v.reGlideT = 0; }
-    go(ap, v.glide ? 'N' : 'R');
+    go(ap, 'R');
     v.hI = clamp((v.hI || 0) + hErr / 120, -30, 30);
     steer(w, clamp(-hErr / 11 - 0.03 * v.hI + 0.32 * w.vessel.r * R2D, -3, 3));
   },
@@ -301,7 +286,13 @@ const HANDLERS = {
   // 3 S 型
   3(ap, w, ex, M) {
     const pts = (ap.v.pts ||= segPts(w.route, 3));
-    // 從後退點起步：數位油門直接推到 18 節轉速，定速沿理想路線
+    // 直線倒車「科目完成」：先空檔（倒退的船速降下來），再進 D、數位油門直接推到 18 節轉速，定速沿理想路線
+    if (ap.ph === 'start') phase(ap, 'neutral');
+    if (ap.ph === 'neutral') {
+      go(ap, 'N'); steer(w, 0);
+      if (ap.t - ap.tPh > 0.8 && w.vessel.u > -1.5) phase(ap, 'go');
+      return;
+    }
     holdSpeed(ap, w, EXAM_KN, M);
     track(ap, w, pts, M);
   },
