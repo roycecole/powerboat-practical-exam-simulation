@@ -1,3 +1,5 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>美佳碼頭模擬器設計稿</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -66,9 +68,14 @@ select{font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--line);
 .chips button[aria-pressed="true"] .num{color:inherit}
 
 /* map */
-.map-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--water);margin-top:12px}
-#map{display:block;width:100%;min-width:820px;height:auto}
-@media (min-width:900px){#map{min-width:0}}
+.map-scroll{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:var(--water);margin-top:12px}
+#map{display:block;width:100%;height:auto;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#map.dragging{cursor:grabbing}
+@media (max-width:899px){#map{height:clamp(280px,62vh,460px)}}
+.mapctl{position:absolute;top:8px;left:8px;display:flex;gap:6px;z-index:2}
+.mapctl button{font:inherit;font-size:15px;min-width:36px;height:36px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);cursor:pointer;line-height:1}
+.mapctl button:hover{border-color:var(--accent)}
+.maphint{position:absolute;right:8px;bottom:8px;z-index:2;font-size:12px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:2px 8px;pointer-events:none}
 .now{font-size:13px;color:var(--muted);margin:8px 2px 0;min-height:1.6em}
 .now b{color:var(--route)}
 .map-detail{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;margin-top:16px}
@@ -285,7 +292,7 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
 
   <section id="map-sec" aria-labelledby="h-map">
     <h2 id="h-map">1. 2D 場地圖與考試路線</h2>
-    <p class="lede">座標單位為公尺。預設「北朝上」，和 Google 地圖一樣：碼頭在上方北岸，<b>左邊是下游</b>（最高大樓、大直橋、圓山大飯店），右邊是上游。河道約為 286°／106° 走向。也可切換成動線示意圖的方向（碼頭在下、下游在右）。洋紅色是理想路線，虛線是倒車段。</p>
+    <p class="lede">座標單位為公尺。預設「北朝上」，和 Google 地圖一樣：碼頭在上方北岸，<b>左邊是下游</b>（最高大樓、大直橋、圓山大飯店），右邊是上游。河道約為 286°／106° 走向。也可切換成動線示意圖的方向（碼頭在下、下游在右）。洋紅色是理想路線，虛線是倒車段。路線、浮球、碼頭位置都直接取自模擬器目前的版本。平面圖可以用滑鼠或手指拖曳移動，滾輪、雙指或左上角按鈕縮放。</p>
 
     <div class="toolbar" role="group" aria-label="場地圖設定">
       <div class="tgroup"><span class="tlabel">方位</span>
@@ -306,7 +313,11 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
     </div>
     <div class="chips" id="chips" role="group" aria-label="選擇科目"></div>
 
-    <div class="map-scroll"><svg id="map" role="img" aria-label="美佳碼頭術科場地與考試路線俯視圖"></svg></div>
+    <div class="map-scroll">
+      <div class="mapctl" role="group" aria-label="平面圖縮放"><button type="button" id="zIn" aria-label="放大">＋</button><button type="button" id="zOut" aria-label="縮小">−</button><button type="button" id="zReset">重置</button></div>
+      <svg id="map" role="img" aria-label="美佳碼頭術科場地與考試路線俯視圖"></svg>
+      <span class="maphint">拖曳移動・滾輪或雙指縮放</span>
+    </div>
     <p class="now" id="now" aria-live="polite"></p>
 
     <div class="map-detail">
@@ -316,12 +327,12 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
         <div class="legend">
           <div><svg viewBox="0 0 44 18"><path d="M2 9H42" class="m-route" stroke-width="3"/></svg><span>理想路線（前進）</span></div>
           <div><svg viewBox="0 0 44 18"><path d="M2 9H42" class="m-route" stroke-width="3" stroke-dasharray="6 5"/></svg><span>倒車路線</span></div>
-          <div><svg viewBox="0 0 44 18"><rect x="2" y="3" width="40" height="12" class="m-band"/><path d="M2 9H42" class="m-route" stroke-width="1.5" stroke-dasharray="4 4"/></svg><span>直線倒車容許帶（±2 m）</span></div>
+          <div><svg viewBox="0 0 44 18"><rect x="2" y="3" width="40" height="12" class="m-band"/><path d="M2 9H42" class="m-route" stroke-width="1.5" stroke-dasharray="4 4"/></svg><span>直線倒車容許帶（±2 m；偏離 2.5 m 扣分）</span></div>
           <div><svg viewBox="0 0 44 18"><g class="m-cp"><circle cx="22" cy="9" r="7" stroke-width="1.6"/><text x="22" y="12.5" text-anchor="middle" font-size="10">1</text></g></svg><span>口訣檢查點（編號對應左側清單）</span></div>
           <div><svg viewBox="0 0 44 18"><g class="m-done"><rect x="17" y="4" width="10" height="10" transform="rotate(45 22 9)"/></g></svg><span>考官說「科目完成」的位置</span></div>
           <div><svg viewBox="0 0 44 18"><circle cx="11" cy="9" r="5" class="m-buoy-w" stroke-width="2"/><circle cx="31" cy="9" r="5" class="m-buoy-r"/></svg><span>S 型浮球（白、紅、白）</span></div>
           <div><svg viewBox="0 0 44 18"><circle cx="22" cy="9" r="6" class="m-mob" stroke-width="1"/></svg><span>搜救球（橘紅色）</span></div>
-          <div><svg viewBox="0 0 44 18"><rect x="2" y="6" width="40" height="7" class="m-dock"/><rect x="8" y="4" width="4" height="4" class="m-pile"/><rect x="30" y="4" width="4" height="4" class="m-pile"/></svg><span>浮動碼頭與黃色導樁</span></div>
+          <div><svg viewBox="0 0 44 18"><rect x="2" y="6" width="40" height="7" class="m-dock"/><circle cx="10" cy="5" r="2.4" class="m-pile"/><circle cx="22" cy="5" r="2.4" class="m-pile"/><circle cx="34" cy="5" r="2.4" class="m-pile"/></svg><span>浮動碼頭與 6 根黃色參考柱（靠岸對準第二根）</span></div>
           <div><svg viewBox="0 0 44 18"><path d="M8 9H34" class="m-cur" stroke-width="2"/><path d="M30 5L36 9L30 13" class="m-cur" stroke-width="2"/></svg><span>水流方向</span></div>
         </div>
       </div>
@@ -364,7 +375,7 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
     <div class="flow">
       <span class="node">首頁：模式、船型、潮汐、風況</span><span class="arr">→</span>
       <span class="node main">駕駛畫面</span><span class="arr">⇄</span>
-      <span class="node">暫停選單：重來、換科目、設定</span><span class="arr">→</span>
+      <span class="node">選單：重來這一科、設定</span><span class="arr">→</span>
       <span class="node">成績單與航跡回放</span><span class="arr">→</span>
       <span class="node">首頁</span>
     </div>
@@ -391,7 +402,7 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
           <div class="ov" style="left:23%;top:80%;width:44%;height:17%"><b class="n">8</b>
             <div class="hud"><div><span>對地速度</span><b>6.2 kn</b></div><div><span>航向</span><b>318°</b></div><div><span>檔位・轉速</span><b>D 1200</b></div><div><span>目標航向</span><b>000° ↺42°</b></div></div></div>
           <div class="ov bare" style="left:69%;top:79%;width:18%;height:18%"><b class="n" style="top:-.9em;left:-.3em">9</b>
-            <div class="acts"><span>喇叭</span><span>喊話</span><span class="off">竿子</span></div></div>
+            <div class="acts"><span>喊話</span><span class="off">竿子</span></div></div>
           <div class="ov bare" style="left:89%;top:54%;width:9%;height:43%"><b class="n" style="top:-.2em;left:-.9em">10</b>
             <div class="leverw"><svg viewBox="0 0 40 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><rect class="l-track" x="13" y="4" width="14" height="112" rx="7"/><line class="l-tick" x1="9" y1="22" x2="31" y2="22"/><line class="l-tick" x1="9" y1="60" x2="31" y2="60"/><line class="l-tick" x1="9" y1="78" x2="31" y2="78"/><text class="l-mark" x="2" y="25" font-size="8">D</text><text class="l-mark" x="2" y="63" font-size="8">N</text><text class="l-mark" x="2" y="81" font-size="8">R</text><rect class="l-hl" x="13" y="37" width="14" height="5"/><rect class="l-handle" x="8" y="34" width="24" height="11" rx="3"/></svg><span class="wl">1200</span></div></div>
         </div>
@@ -406,8 +417,8 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
           <li><span class="k">5</span><span><b>2D 空拍子畫面</b>：<b>預設隱藏</b>，模擬實際考試只看第一人稱；按頂部「空拍圖」或 M 鍵開啟，點一下放大成半螢幕。</span></li>
           <li><span class="k">6</span><span><b>方向盤</b>：陀螺儀或拖曳轉動，顯示圈數；放手不回正。</span></li>
           <li><span class="k">7</span><span><b>視角</b>：左舷、前、右舷、船尾。也可拖曳畫面上半部環視。</span></li>
-          <li><span class="k">8</span><span><b>HUD</b>：四格固定位置；第四格依科目換內容（見下表）。</span></li>
-          <li><span class="k">9</span><span><b>動作鈕</b>：喇叭、喊話、竿子（只在人員收救時可按）。</span></li>
+          <li><span class="k">8</span><span><b>HUD</b>：四格固定位置；第四格依科目換內容（見下表）。實際考試看不到這些數據，<b>預設隱藏</b>，I 鍵或設定打開；船速改看駕駛台上的數位圓形錶（節）。</span></li>
+          <li><span class="k">9</span><span><b>動作鈕</b>：喊話、竿子（只在人員收救時可按）。實際考試沒有喇叭，離岸倒車前由考生喊出「叭、叭、叭」三聲。</span></li>
           <li><span class="k">10</span><span><b>單桿</b>：R／N／D 段落點有震動，旁邊顯示轉速。</span></li>
         </ol>
       </div>
@@ -430,7 +441,7 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
           <div class="ov bare" style="left:3%;top:84.5%;width:40%;height:14.5%"><b class="n" style="top:0;left:0">6</b>
             <div class="wheelw"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-20 50 50)"><circle class="w-rim" cx="50" cy="50" r="42"/><circle class="w-rim2" cx="50" cy="50" r="42"/><line class="w-spoke" x1="50" y1="50" x2="50" y2="9"/><line class="w-spoke" x1="50" y1="50" x2="86" y2="71"/><line class="w-spoke" x1="50" y1="50" x2="14" y2="71"/><circle class="w-hub" cx="50" cy="50" r="10"/><rect class="w-top" x="46" y="5" width="8" height="8" rx="2"/></g></svg><span class="wl">左 0.1 圈</span></div></div>
           <div class="ov bare" style="left:46%;top:85%;width:22%;height:13.5%"><b class="n" style="top:-.4em;left:-.6em">9</b>
-            <div class="acts col"><span>喇叭</span><span>喊話</span><span>竿子</span></div></div>
+            <div class="acts col"><span>喊話</span><span>竿子</span></div></div>
           <div class="ov bare" style="left:73%;top:84.5%;width:24%;height:14.5%"><b class="n" style="top:0;left:-.3em">10</b>
             <div class="leverw"><svg viewBox="0 0 40 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><rect class="l-track" x="13" y="4" width="14" height="112" rx="7"/><line class="l-tick" x1="9" y1="22" x2="31" y2="22"/><line class="l-tick" x1="9" y1="60" x2="31" y2="60"/><line class="l-tick" x1="9" y1="78" x2="31" y2="78"/><text class="l-mark" x="2" y="25" font-size="8">D</text><text class="l-mark" x="2" y="63" font-size="8">N</text><text class="l-mark" x="2" y="81" font-size="8">R</text><rect class="l-hl" x="13" y="83" width="14" height="5"/><rect class="l-handle" x="8" y="80" width="24" height="11" rx="3"/></svg></div></div>
         </div>
@@ -458,19 +469,19 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
           <div class="ov mapbox" style="left:71%;top:8%;width:28%;height:42%"><b class="n">5</b><svg class="mini" data-mini="2" data-t="0.45" data-view="minidock" aria-hidden="true"></svg><span class="cap">空拍・倒車預測</span></div>
           <div class="ov mn solid" style="left:71%;top:52%;width:28%;height:26%"><b class="n">2</b>
             <h5>直線倒車</h5>
-            <ol><li class="cur">對齊最高大樓（回頭看船尾）</li><li>偏了就修：打舵方向＝船尾轉向</li><li>到後退點，空檔</li></ol>
+            <ol><li class="cur">速度不動，船尾對準最高大樓，喊「目標對準」</li><li>偏了就修：打舵方向＝船尾轉向</li><li>倒退到後退點，考官說「科目完成」</li></ol>
             <div class="src">口訣 · 備註：倒車時方向盤往哪打，船尾就往哪轉</div></div>
           <div class="ov solid" style="left:71%;top:80%;width:28%;height:18%"><b class="n">8</b>
-            <div class="hud col2"><div><span>對地速度</span><b>2.1 kn</b></div><div><span>航向</span><b>271°</b></div><div><span>檔位・轉速</span><b>R 1800</b></div><div><span>對大樓偏差</span><b>右 2°</b></div></div></div>
+            <div class="hud col2"><div><span>對地速度</span><b>2.1 kn</b></div><div><span>航向</span><b>271°</b></div><div><span>檔位・轉速</span><b>R 3000</b></div><div><span>對大樓偏差</span><b>右 2°</b></div></div></div>
           <div class="ov ex" style="left:20%;top:10%;width:30%;height:6%"><b class="n">3</b><small>考官</small>科目完成</div>
           <div class="ov bare" style="left:2%;top:70%;width:11%;height:27%"><b class="n" style="top:0;left:0">6</b>
             <div class="wheelw"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-38 50 50)"><circle class="w-rim" cx="50" cy="50" r="42"/><circle class="w-rim2" cx="50" cy="50" r="42"/><line class="w-spoke" x1="50" y1="50" x2="50" y2="9"/><line class="w-spoke" x1="50" y1="50" x2="86" y2="71"/><line class="w-spoke" x1="50" y1="50" x2="14" y2="71"/><circle class="w-hub" cx="50" cy="50" r="10"/><rect class="w-top" x="46" y="5" width="8" height="8" rx="2"/></g></svg><span class="wl">左 0.1 圈</span></div></div>
           <div class="ov bare" style="left:16%;top:80%;width:22%;height:6%"><b class="n" style="top:-.9em;left:-.4em">7</b>
             <div class="pills"><span>左</span><span>前</span><span>右</span><span class="on">後</span></div></div>
           <div class="ov" style="left:16%;top:89%;width:44%;height:7.5%"><b class="n">11</b>
-            <div class="hint"><span><span class="kbd">A</span><span class="kbd">D</span> 轉舵</span><span><span class="kbd">W</span><span class="kbd">S</span> 單桿</span><span><span class="kbd">Space</span> 空檔</span><span><span class="kbd">H</span> 喇叭</span><span><span class="kbd">V</span> 喊話</span><span><span class="kbd">G</span> 竿子</span></div></div>
+            <div class="hint"><span><span class="kbd">A</span><span class="kbd">D</span> 轉舵</span><span><span class="kbd">W</span><span class="kbd">S</span> 單桿</span><span><span class="kbd">Space</span> 空檔</span><span><span class="kbd">V</span> 喊話</span><span><span class="kbd">G</span> 竿子</span></div></div>
           <div class="ov bare" style="left:63%;top:58%;width:5.5%;height:39%"><b class="n" style="top:-.2em;left:-1em">10</b>
-            <div class="leverw"><svg viewBox="0 0 40 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><rect class="l-track" x="13" y="4" width="14" height="112" rx="7"/><line class="l-tick" x1="9" y1="22" x2="31" y2="22"/><line class="l-tick" x1="9" y1="60" x2="31" y2="60"/><line class="l-tick" x1="9" y1="78" x2="31" y2="78"/><text class="l-mark" x="2" y="25" font-size="8">D</text><text class="l-mark" x="2" y="63" font-size="8">N</text><text class="l-mark" x="2" y="81" font-size="8">R</text><rect class="l-hl" x="13" y="93" width="14" height="5"/><rect class="l-handle" x="8" y="90" width="24" height="11" rx="3"/></svg><span class="wl">R 1800</span></div></div>
+            <div class="leverw"><svg viewBox="0 0 40 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><rect class="l-track" x="13" y="4" width="14" height="112" rx="7"/><line class="l-tick" x1="9" y1="22" x2="31" y2="22"/><line class="l-tick" x1="9" y1="60" x2="31" y2="60"/><line class="l-tick" x1="9" y1="78" x2="31" y2="78"/><text class="l-mark" x="2" y="25" font-size="8">D</text><text class="l-mark" x="2" y="63" font-size="8">N</text><text class="l-mark" x="2" y="81" font-size="8">R</text><rect class="l-hl" x="13" y="93" width="14" height="5"/><rect class="l-handle" x="8" y="90" width="24" height="11" rx="3"/></svg><span class="wl">R 3000</span></div></div>
         </div>
       </div></div>
       <div>
@@ -479,7 +490,7 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
         <ul class="wf-legend">
           <li><span class="k">6</span><span><b>方向盤指示</b>：跟著鍵盤或實體方向盤轉，顯示圈數。</span></li>
           <li><span class="k">7</span><span><b>視角</b>：直線倒車時建議切到「後」，回頭對準最高大樓。</span></li>
-          <li><span class="k">10</span><span><b>單桿指示</b>：顯示檔位與轉速，倒車加油 1800 rpm 有刻度標記。</span></li>
+          <li><span class="k">10</span><span><b>單桿指示</b>：顯示檔位與轉速；R 檔「18 節的位置」（倒車上限 3000 rpm）有刻度標記。</span></li>
           <li><span class="k">11</span><span><b>按鍵提示</b>：只在電腦顯示；接上實體方向盤後改顯示方向盤按鍵對應。</span></li>
         </ul>
       </div>
@@ -492,13 +503,12 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
           <div class="home">
             <div><div class="lab">動力小船術科模擬・美佳碼頭</div><h4>開始練習</h4></div>
             <div><div class="lab">模式</div><div class="grid2">
-              <div class="opt on"><b>自動示範</b><small>照口訣自動開，可循環</small></div>
-              <div class="opt"><b>全程手動</b><small>開始到結束，含評分</small></div>
-              <div class="opt"><b>單科練習</b><small>選一科反覆練</small></div>
+              <div class="opt on" style="grid-column:1/-1"><b>自動示範</b><small>照口訣自動開，可循環、快轉、隨時接手</small></div>
+              <div class="opt"><b>全程考試</b><small>開始到結束，含評分</small></div>
               <div class="opt"><b>自由航行</b><small>熟悉船性，不評分</small></div></div></div>
             <div><div class="lab">船型</div><div class="grid2">
-              <div class="opt on"><b>戰略</b><small>9.5 m・250 hp・加速 26 kn</small></div>
-              <div class="opt"><b>168</b><small>7.5 m・115 hp・加速 24 kn</small></div></div></div>
+              <div class="opt"><b>戰略</b><small>9.5 m・250 hp・加速 24 kn</small></div>
+              <div class="opt on"><b>168</b><small>7.5 m・115 hp・加速 24 kn（預設）</small></div></div></div>
             <div><div class="lab">潮汐（一律頂流）</div><div class="segm"><span>左靠・退潮</span><span class="on">右靠・漲潮（同最後 1 天）</span></div></div>
             <div><div class="lab">風況</div><div class="segm"><span>手動</span><span class="on">即時風況</span></div>
               <div class="note" style="text-align:left;margin-top:.3em">東北風 9 kn、陣風 14 kn・資料時間 14:20</div></div>
@@ -510,7 +520,7 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
       </div></div>
       <div>
         <h3>首頁</h3>
-        <p>一頁選完四件事就能開始：模式、船型、頂流方向（左靠或右靠）、風況。上次的選擇會記住。即時風況按下後才連網抓取，並顯示資料時間與來源連結。</p>
+        <p>一頁選完四件事就能開始：模式（自動示範、全程考試、自由航行）、船型、頂流方向（左靠或右靠）、風況。上次的選擇會記住。即時風況按下後才連網抓取，並顯示資料時間與來源連結。</p>
         <p>下方三個連結：「場地資訊」與「即時影像」另開分頁到原始網站，「資料來源」列出全站所有外部資料與出處。</p>
         <h3>成績單與航跡回放</h3>
         <div class="dev-scroll" style="padding-top:0"><div class="device landscape" style="min-width:520px">
@@ -561,10 +571,10 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
     </div>
 
     <h3>對準參考物</h3>
-    <p class="lede">實際開船時，教練教的對準方法是用船上固定的東西當準星：<b>168 用轉速表</b>、<b>戰略用船頭</b>，兩者都代表<b>該船的中間位置</b>。直線加速、靠岸對準目標桿子、人員收救接近搜救球都用它對準；直線倒車則是<b>回頭直接看最高大樓</b>。模擬器以船中心線判定是否對準，第一人稱畫面可開「對準輔助」，目標落在中心線方向上時變綠。</p>
+    <p class="lede">實際開船時，教練教的對準方法是用船上固定的東西當準星：<b>168 用數位船速錶</b>、<b>戰略用船頭</b>，兩者都代表<b>該船的中間位置</b>。直線加速、靠岸對準目標桿子、人員收救接近搜救球都用它對準；直線倒車則是<b>回頭直接看最高大樓</b>。模擬器以船中心線判定是否對準，第一人稱畫面可開「對準輔助」，目標落在中心線方向上時變綠。</p>
     <div class="aim-grid">
       <figure class="aim">
-        <svg viewBox="0 0 160 90" role="img" aria-label="168 駕駛視角：最高大樓對準儀表板上的轉速表">
+        <svg viewBox="0 0 160 90" role="img" aria-label="168 駕駛視角：最高大樓對準儀表板上的船速錶">
           <rect class="s-sky" width="160" height="46"/>
           <rect class="s-city" x="20" y="36" width="10" height="9"/><rect class="s-city" x="34" y="33" width="6" height="12"/><rect class="s-city" x="120" y="37" width="12" height="8"/>
           <rect class="s-tower" x="95" y="18" width="4" height="27"/>
@@ -577,10 +587,10 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
           <line class="aim-line" x1="97" y1="12" x2="97" y2="70"/>
           <circle class="g-face" cx="97" cy="76" r="9"/><circle class="g-ring" cx="97" cy="76" r="9"/>
           <line class="g-needle" x1="97" y1="76" x2="91" y2="71"/>
-          <text class="g-txt" x="97" y="83" text-anchor="middle">rpm</text>
+          <text class="g-txt" x="97" y="83" text-anchor="middle">kn</text>
           <circle class="aim-ok" cx="97" cy="22" r="5"/>
         </svg>
-        <figcaption><b>168：轉速表</b>。轉速表代表船的中間位置；目標（最高大樓、目標桿子、搜救球）出現在轉速表正上方，就是船頭正對目標。</figcaption>
+        <figcaption><b>168：數位船速錶</b>。駕駛正前方的圓形船速錶（節）代表船的中間位置；目標（最高大樓、黃色參考柱、搜救球）出現在錶的正上方，就是船頭正對目標。</figcaption>
       </figure>
       <figure class="aim">
         <svg viewBox="0 0 160 90" role="img" aria-label="戰略駕駛視角：最高大樓對準船頭尖端">
@@ -692,205 +702,26 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
 </div>
 
 <script>
-/* 純幾何：不碰 DOM，之後可直接搬進 src/course/ */
+/* 路線資料：由模擬器 src/course/route.js 匯出（兩種船型 × 漲退潮），和 App 畫的理想路線一模一樣 */
 (function(root){
   'use strict';
   const D2R=Math.PI/180;
   const norm=h=>((h%360)+360)%360;
   const fv=h=>[Math.sin(h*D2R),Math.cos(h*D2R)];
   const sv=h=>[Math.cos(h*D2R),-Math.sin(h*D2R)];
-  const add=(a,b)=>[a[0]+b[0],a[1]+b[1]];
-  const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
-  const mul=(a,k)=>[a[0]*k,a[1]*k];
-  const hdg=(dx,dy)=>norm(Math.atan2(dx,dy)/D2R);
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-
-  function catmull(pts,n){
-    const out=[];
-    for(let i=0;i<pts.length-1;i++){
-      const p0=pts[Math.max(0,i-1)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(pts.length-1,i+2)];
-      for(let j=0;j<n;j++){
-        const t=j/n,t2=t*t,t3=t2*t;
-        const c=k=>0.5*((2*p1[k])+(-p0[k]+p2[k])*t+(2*p0[k]-5*p1[k]+4*p2[k]-p3[k])*t2+(-p0[k]+3*p1[k]-3*p2[k]+p3[k])*t3);
-        out.push([c(0),c(1)]);
-      }
-    }
-    out.push(pts[pts.length-1]);
-    return out;
-  }
-  function line(a,b,n){const o=[];for(let i=0;i<=n;i++)o.push([a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n]);return o;}
-  function posesFromPath(pts,mode){
-    return pts.map((p,i)=>{
-      const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)];
-      let h=hdg(b[0]-a[0],b[1]-a[1]);
-      if(mode==='rev')h=norm(h+180);
-      return {x:p[0],y:p[1],h};
-    });
-  }
-  /* dh>0 右轉（順時針），dh<0 左轉 */
-  function arcTurn(c,r,h0,dh){
-    const n=Math.max(8,Math.round(Math.abs(dh)/5)),out=[],k=dh>0?-r:r;
-    for(let i=0;i<=n;i++){const h=h0+dh*i/n,s=sv(h);out.push({x:c[0]+k*s[0],y:c[1]+k*s[1],h:norm(h)});}
-    return out;
-  }
-
-  const BOATS={
-    strategy:{key:'strategy',name:'戰略',L:9.5,B:3.0,hp:250,vAccel:26},
-    s168:{key:'s168',name:'168',L:7.5,B:2.6,hp:115,vAccel:24}
-  };
-
-  /* 'ebb' 鍵＝左靠版面（水流往圖右、船頭朝圓山頂流）；另一版對 x=0 鏡像，但人員收救的球永遠放右舷 */
+  const DATA={"boats":{"strategy":{"key":"strategy","name":"戰略","L":9.5,"B":3,"hp":250,"vAccel":24},"s168":{"key":"s168","name":"168","L":7.5,"B":2.6,"hp":115,"vAccel":24}},"routes":{"strategy_flood":{"m":-1,"turnR":"左","awayDir":"右","shoreDir":"右","offDir":"左","items":[{"id":0,"name":"開始","src":"草稿","len":0,"rev":0,"doneText":"報告完成、解纜後","done":{"x":-40,"y":1.6,"h":90},"cps":[{"x":-40,"y":1.6,"text":"穿救生衣、開船前檢查"},{"x":-40,"y":1.6,"text":"空檔發動"},{"x":-40,"y":1.6,"text":"報告開始"}],"segs":[{"mode":"hold","p":[[-40,1.6,90],[-40,1.6,90]]}]},{"id":1,"name":"離岸","src":"口訣","len":20,"rev":17,"doneText":"船身與碼頭平行、船尾對準最高大樓","done":{"x":-51.7,"y":14.5,"h":90},"cps":[{"x":-35.2,"y":1.6,"text":"向岸舵（右）打滿、進檔不加油"},{"x":-38.6,"y":5,"text":"船尾開大於 45 度，喊「前纜收」"},{"x":-38.6,"y":5,"text":"空檔 → 離岸舵（回正），喊「叭、叭、叭」三聲"},{"x":-40.7,"y":7.1,"text":"R 檔加油到 18 節的位置"},{"x":-45.7,"y":12,"text":"退後離岸約 10 公尺 → 向岸舵（右）打滿"},{"x":-51.7,"y":14.5,"text":"快跟碼頭平行 → 離岸舵（回正）"},{"x":-51.7,"y":14.5,"text":"科目完成，接續直線倒車"}],"segs":[{"mode":"pivot","p":[[-40,1.6,90],[-40,1.9,94],[-40,2.2,98],[-39.9,2.5,101],[-39.8,2.8,105],[-39.7,3.1,109],[-39.6,3.4,113],[-39.5,3.7,116],[-39.4,4,120],[-39.2,4.2,124],[-39,4.5,128],[-38.8,4.7,131],[-38.6,5,135]]},{"mode":"rev","v":7,"p":[[-38.6,5,135],[-39.3,5.7,135],[-40,6.4,135],[-40.7,7.1,135],[-41.4,7.8,135],[-42.1,8.5,135],[-42.9,9.2,135],[-43.6,9.9,135],[-44.3,10.6,135],[-45,11.3,135],[-45.7,12,135]]},{"mode":"rev","v":8,"p":[[-45.7,12,135],[-46.2,12.5,130],[-46.8,13,125],[-47.5,13.4,120],[-48.1,13.7,115],[-48.8,14,110],[-49.5,14.2,105],[-50.2,14.4,100],[-51,14.5,95],[-51.7,14.5,90]]}]},{"id":2,"name":"直線倒車","src":"口訣","len":58,"rev":58,"doneText":"直線倒退到後退點","done":{"x":-110,"y":14.5,"h":90},"cps":[{"x":-55.7,"y":14.5,"text":"速度不動（18 節位置），船尾對準最高大樓，喊「目標對準」"},{"x":-80.9,"y":14.5,"text":"保持直線：偏了就修，打舵方向＝船尾轉向"},{"x":-110,"y":14.5,"text":"倒退到後退點，考官說「科目完成」：空檔 → D 檔、油門直接 18 節，接續 S 型"}],"segs":[{"mode":"rev","v":6,"p":[[-51.7,14.5,90],[-54.4,14.5,90],[-57,14.5,90],[-59.7,14.5,90],[-62.3,14.5,90],[-65,14.5,90],[-67.6,14.5,90],[-70.3,14.5,90],[-72.9,14.5,90],[-75.6,14.5,90],[-78.2,14.5,90],[-80.9,14.5,90],[-83.5,14.5,90],[-86.2,14.5,90],[-88.8,14.5,90],[-91.5,14.5,90],[-94.1,14.5,90],[-96.8,14.5,90],[-99.4,14.5,90],[-102.1,14.5,90],[-104.7,14.5,90],[-107.4,14.5,90],[-110,14.5,90]]}]},{"id":3,"name":"S 型","src":"草稿","len":247,"rev":0,"doneText":"通過第 3 顆浮球、恢復平行直線","done":{"x":130,"y":18.5,"h":90},"cps":[{"x":-94,"y":18.5,"text":"科目完成後，往左（外側）出去，與第 1 顆球平行、相距一個船身"},{"x":-55,"y":18.5,"text":"保持平行直線前進（18 節）"},{"x":-30,"y":18.5,"text":"第 1 顆：球在左舷（左進），過球後小角度切入"},{"x":30,"y":37.5,"text":"第 2 顆：球在右舷（船走外側），過球就回舵"},{"x":90,"y":18.5,"text":"第 3 顆：球在左舷，出 S 保持平行"},{"x":115,"y":18.5,"text":"出 S 型：與球列平行、直線前進，接 90 度轉向"}],"segs":[{"mode":"fwd","v":10,"p":[[-110,14.5,74],[-105.7,15.7,76],[-100,17,81],[-94.1,17.6,86],[-88,17.9,87],[-81.6,18.3,87],[-76,18.5,88],[-72.6,18.5,90],[-70,18.5,90],[-67.4,18.5,90],[-65,18.5,90],[-62.5,18.5,90],[-60,18.5,90],[-57.5,18.5,90],[-55,18.5,90],[-52.5,18.5,90],[-50,18.5,90],[-47.5,18.5,90],[-45,18.5,90],[-42.5,18.5,90],[-40,18.5,90],[-37.5,18.5,90],[-35,18.5,90],[-32.4,18.5,90],[-30,18.5,89],[-27.9,18.6,87],[-26,18.7,84],[-24,19,81],[-22,19.3,79],[-20,19.8,76],[-18,20.3,74],[-16,20.9,72],[-14,21.6,70],[-12,22.4,68],[-10,23.3,67],[-8,24.1,66],[-6,25.1,65],[-4,26,64],[-2,27,64],[0,28,64],[2,29,64],[4,30,64],[6,30.9,65],[8,31.9,66],[10,32.8,67],[12,33.6,68],[14,34.4,70],[16,35.1,72],[18,35.7,74],[20,36.2,76],[22,36.7,79],[24,37,81],[26,37.3,84],[28,37.4,87],[30,37.5,90],[32,37.4,93],[34,37.3,96],[36,37,99],[38,36.7,101],[40,36.2,104],[42,35.7,106],[44,35.1,108],[46,34.4,110],[48,33.6,112],[50,32.8,113],[52,31.9,114],[54,30.9,115],[56,30,116],[58,29,116],[60,28,116],[62,27,116],[64,26,116],[66,25.1,115],[68,24.1,114],[70,23.3,113],[72,22.4,112],[74,21.6,110],[76,20.9,108],[78,20.3,106],[80,19.8,104],[82,19.3,101],[84,19,99],[86,18.7,96],[87.9,18.6,93],[90,18.5,91],[92.4,18.5,90],[95,18.5,90],[97.5,18.5,90],[100,18.5,90],[102.5,18.5,90],[105,18.5,90],[107.5,18.5,90],[110,18.5,90],[112.5,18.5,90],[115,18.5,90],[117.5,18.5,90],[120,18.5,90],[122.5,18.5,90],[125,18.5,90],[127.8,18.5,90],[130,18.5,90]]}]},{"id":4,"name":"90 度轉向（一）","src":"口訣","len":78,"rev":0,"doneText":"航向轉到位（±5°）、舵回正","done":{"x":197,"y":40.6,"h":4},"cps":[{"x":146,"y":18.5,"text":"喊「左 90 度」"},{"x":160,"y":18.5,"text":"喊「左滿舵」，轉滿 3 圈"},{"x":185.8,"y":22.9,"text":"接近新航向，提前回舵"},{"x":197,"y":40.6,"text":"喊「90 度到」"}],"segs":[{"mode":"fwd","v":9,"p":[[130,18.5,90],[133.8,18.5,90],[137.5,18.5,90],[141.3,18.5,90],[145,18.5,90],[148.8,18.5,90],[152.5,18.5,90],[156.3,18.5,90],[160,18.5,90]]},{"mode":"fwd","v":6,"p":[[160,18.5,90],[160.5,18.5,90],[161.1,18.5,90],[161.6,18.5,90],[162.2,18.5,90],[162.7,18.5,90],[163.2,18.5,90],[163.8,18.5,90],[164.3,18.5,90],[164.9,18.5,89],[165.4,18.5,89],[165.9,18.5,89],[166.5,18.5,89],[167,18.5,88],[167.6,18.5,88],[168.1,18.5,88],[168.6,18.5,87],[169.2,18.6,87],[169.7,18.6,86],[170.3,18.6,86],[170.8,18.6,85],[171.3,18.7,84],[171.9,18.7,83],[172.4,18.7,83],[172.9,18.8,82],[173.5,18.8,81],[174,18.9,80],[174.5,19,79],[175,19,78],[175.6,19.1,77],[176.1,19.2,76],[176.6,19.3,75],[177.1,19.4,74],[177.6,19.5,73],[178.2,19.7,72],[178.7,19.8,71],[179.2,20,70],[179.7,20.1,69],[180.2,20.3,68],[180.7,20.4,67],[181.2,20.6,65],[181.6,20.8,64],[182.1,21,63],[182.6,21.2,62],[183.1,21.4,61],[183.5,21.7,60],[184,21.9,59],[184.5,22.1,57],[184.9,22.4,56],[185.3,22.7,55],[185.8,22.9,54],[186.2,23.2,53],[186.6,23.5,52],[187.1,23.8,50],[187.5,24.1,49],[187.9,24.4,48],[188.3,24.7,47],[188.7,25,46],[189,25.4,44],[189.4,25.7,43],[189.8,26,42],[190.1,26.4,41],[190.5,26.8,40],[190.8,27.1,39],[191.2,27.5,37],[191.5,27.9,36],[191.9,28.4,35],[192.3,28.8,33],[192.6,29.3,32],[192.9,29.7,31],[193.2,30.2,29],[193.5,30.7,28],[193.8,31.1,27],[194.1,31.6,25],[194.4,32.1,24],[194.6,32.6,23],[194.9,33.1,21],[195.1,33.6,20],[195.3,34.1,18],[195.6,34.7,17],[195.8,35.2,16],[195.9,35.7,14],[196.1,36.2,13],[196.3,36.8,12],[196.4,37.3,11],[196.5,37.8,9],[196.7,38.4,8],[196.8,38.9,7],[196.9,39.4,6],[196.9,40,5],[197,40.5,4],[197,40.6,4]]}]},{"id":5,"name":"90 度轉向（二）","src":"口訣","len":84,"rev":0,"doneText":"航向轉到位（±5°）、舵回正","done":{"x":174.9,"y":113.6,"h":274},"cps":[{"x":197,"y":66.6,"text":"喊「左 90 度」"},{"x":197,"y":76.6,"text":"喊「左滿舵」，轉滿 3 圈"},{"x":192.6,"y":102.4,"text":"接近新航向，提前回舵"},{"x":174.9,"y":113.6,"text":"喊「90 度到」"}],"segs":[{"mode":"fwd","v":9,"p":[[197,40.6,0],[197,45.1,0],[197,49.6,0],[197,54.1,0],[197,58.6,0],[197,63.1,0],[197,67.6,0],[197,72.1,0],[197,76.6,0]]},{"mode":"fwd","v":6,"p":[[197,76.6,0],[197,77.1,360],[197,77.7,360],[197,78.2,360],[197,78.8,360],[197,79.3,360],[197,79.8,360],[197,80.4,360],[197,80.9,360],[197,81.5,359],[197,82,359],[197,82.5,359],[197,83.1,359],[197,83.6,358],[197,84.2,358],[197,84.7,358],[197,85.2,357],[197,85.8,357],[197,86.3,356],[196.9,86.8,356],[196.9,87.4,355],[196.9,87.9,354],[196.8,88.5,353],[196.8,89,353],[196.8,89.5,352],[196.7,90.1,351],[196.6,90.6,350],[196.6,91.1,349],[196.5,91.6,348],[196.4,92.2,347],[196.3,92.7,346],[196.2,93.2,345],[196.1,93.7,344],[196,94.2,343],[195.9,94.8,342],[195.7,95.3,341],[195.6,95.8,340],[195.4,96.3,339],[195.3,96.8,338],[195.1,97.3,337],[194.9,97.8,335],[194.7,98.2,334],[194.5,98.7,333],[194.3,99.2,332],[194.1,99.7,331],[193.9,100.1,330],[193.6,100.6,329],[193.4,101,327],[193.1,101.5,326],[192.9,101.9,325],[192.6,102.4,324],[192.3,102.8,323],[192,103.2,322],[191.8,103.6,320],[191.5,104.1,319],[191.1,104.5,318],[190.8,104.9,317],[190.5,105.2,316],[190.2,105.6,314],[189.8,106,313],[189.5,106.4,312],[189.1,106.7,311],[188.8,107.1,310],[188.4,107.4,309],[188,107.8,307],[187.6,108.1,306],[187.2,108.5,305],[186.7,108.8,303],[186.3,109.2,302],[185.8,109.5,301],[185.3,109.8,299],[184.9,110.1,298],[184.4,110.4,297],[183.9,110.7,295],[183.4,111,294],[182.9,111.2,293],[182.4,111.5,291],[181.9,111.7,290],[181.4,111.9,288],[180.9,112.2,287],[180.4,112.3,286],[179.8,112.5,284],[179.3,112.7,283],[178.8,112.9,282],[178.2,113,281],[177.7,113.1,279],[177.2,113.3,278],[176.6,113.4,277],[176.1,113.5,276],[175.6,113.5,275],[175,113.6,274],[174.9,113.6,274]]}]},{"id":6,"name":"直線加速","src":"口訣","len":304,"rev":0,"doneText":"船身經過搜救球正橫","done":{"x":-129,"y":113.6,"h":270},"cps":[{"x":162.9,"y":113.6,"text":"喊「直線加速」"},{"x":134.9,"y":113.6,"text":"船頭對準最高大樓，對準了才加速"},{"x":-40,"y":113.6,"text":"加速並維持約 24 節"},{"x":-129,"y":113.6,"text":"經過搜救球：考官說「科目完成」"}],"segs":[{"mode":"fwd","v":34,"p":[[174.9,113.6,270],[167.3,113.6,270],[159.7,113.6,270],[152.1,113.6,270],[144.5,113.6,270],[136.9,113.6,270],[129.3,113.6,270],[121.7,113.6,270],[114.2,113.6,270],[106.6,113.6,270],[99,113.6,270],[91.4,113.6,270],[83.8,113.6,270],[76.2,113.6,270],[68.6,113.6,270],[61,113.6,270],[53.4,113.6,270],[45.8,113.6,270],[38.2,113.6,270],[30.6,113.6,270],[23,113.6,270],[15.4,113.6,270],[7.8,113.6,270],[0.2,113.6,270],[-7.4,113.6,270],[-15,113.6,270],[-22.6,113.6,270],[-30.2,113.6,270],[-37.8,113.6,270],[-45.4,113.6,270],[-53,113.6,270],[-60.6,113.6,270],[-68.2,113.6,270],[-75.8,113.6,270],[-83.4,113.6,270],[-91,113.6,270],[-98.6,113.6,270],[-106.2,113.6,270],[-113.8,113.6,270],[-121.4,113.6,270],[-129,113.6,270]]}]},{"id":7,"name":"人員收救","src":"口訣","len":123,"rev":0,"doneText":"竿子碰到球（船停、空檔）","done":{"x":-126.8,"y":154.1,"h":90},"cps":[{"x":-141,"y":113.6,"text":"自己記得減速，回 18 節"},{"x":-177.7,"y":133.9,"text":"18 節右迴轉"},{"x":-157.5,"y":154.1,"text":"喊「人員收救」"},{"x":-141.8,"y":154.1,"text":"頂流慢速接近，球放右舷"},{"x":-130.8,"y":154.1,"text":"球到右舷中段：倒車煞停、空檔"},{"x":-129,"y":151.6,"text":"右舷船尾人員用 1.5 m 竿子碰球"}],"segs":[{"mode":"fwd","v":20,"p":[[-129,113.6,270],[-134.7,113.6,270],[-140.4,113.6,270],[-146.1,113.6,270],[-151.8,113.6,270],[-157.5,113.6,270]]},{"mode":"fwd","v":18,"p":[[-157.5,113.6,270],[-159.3,113.7,275],[-161,113.9,280],[-162.7,114.3,285],[-164.4,114.8,290],[-166.1,115.5,295],[-167.6,116.3,300],[-169.1,117.3,305],[-170.5,118.4,310],[-171.8,119.6,315],[-173,120.9,320],[-174.1,122.3,325],[-175,123.8,330],[-175.9,125.3,335],[-176.5,127,340],[-177.1,128.6,345],[-177.4,130.4,350],[-177.7,132.1,355],[-177.7,133.9,0],[-177.7,135.6,5],[-177.4,137.4,10],[-177.1,139.1,15],[-176.5,140.8,20],[-175.9,142.4,25],[-175,144,30],[-174.1,145.5,35],[-173,146.9,40],[-171.8,148.2,45],[-170.5,149.4,50],[-169.1,150.5,55],[-167.6,151.4,60],[-166.1,152.2,65],[-164.4,152.9,70],[-162.7,153.4,75],[-161,153.8,80],[-159.3,154.1,85],[-157.5,154.1,90]]},{"mode":"fwd","v":7,"p":[[-157.5,154.1,90],[-151.4,154.1,90],[-145.2,154.1,90],[-139.1,154.1,90],[-133,154.1,90],[-126.8,154.1,90]]}]},{"id":8,"name":"靠岸","src":"口訣","len":229,"rev":12,"doneText":"靠妥、空檔、舵回正","done":{"x":-40,"y":1.6,"h":90},"cps":[{"x":-132.8,"y":154.1,"text":"科目完成後，倒退到搜救球後方待命"},{"x":-139,"y":155.6,"text":"自己控船、頂流保持位置；考官說「科目靠岸」才開始靠岸"},{"x":-55.1,"y":20.1,"text":"45 度進岸，對準碼頭黃色柱子（右邊第二根）"},{"x":-48.4,"y":13.4,"text":"船頭距碼頭 10 公尺：D 檔（減速）"},{"x":-42.4,"y":7.4,"text":"3–5 公尺：離岸舵（左）"},{"x":-41.2,"y":4.5,"text":"船頭轉動時：空檔 → 向岸舵（右）→ R 檔煞停 → 空檔"},{"x":-40,"y":1.6,"text":"停好後回正舵"}],"segs":[{"mode":"rev","v":3,"p":[[-126.8,154.1,97],[-128.3,154.3,97],[-129.9,154.5,97],[-131.4,154.7,97],[-132.9,154.9,97],[-134.4,155.1,97],[-136,155.3,97],[-137.5,155.4,97],[-139,155.6,97]]},{"mode":"hold","v":3.2,"p":[[-139,155.6,90],[-139,155.6,90]]},{"mode":"fwd","v":16,"p":[[-139,155.6,166],[-138.1,151.7,166],[-136.8,146.6,166],[-135.4,140.6,166],[-133.8,133.9,166],[-132,126.6,166],[-130.2,119,166],[-128.4,111.3,166],[-126.5,103.6,166],[-124.7,96.3,166],[-123.1,89.3,167],[-121.5,82.4,168],[-120,75,169],[-118.6,67.3,169],[-117.1,59.6,169],[-115.7,52,169],[-114.2,44.8,168],[-112.6,38,166],[-110.9,32,163],[-109.1,27,157],[-107.2,23,148],[-105,20.3,133],[-102.7,18.8,114],[-100.2,18.1,96],[-97.6,18.2,82],[-94.9,18.9,73],[-92.2,19.8,69],[-89.6,20.9,68],[-87,22,71],[-84.5,22.7,78],[-82.2,23,86],[-79.9,23,90],[-77.5,23,90],[-75.2,23,90],[-72.8,23,90],[-70.6,23,90],[-68.5,23,90],[-66.5,23,90],[-64.8,23,90],[-63.3,23,90],[-62.2,23,90]]},{"mode":"fwd","v":6,"p":[[-62.2,23,90],[-61.3,23,95],[-60.4,22.9,100],[-59.6,22.7,105],[-58.7,22.4,110],[-57.9,22.1,115],[-57.2,21.7,120],[-56.4,21.2,125],[-55.7,20.7,130],[-55.1,20.1,135]]},{"mode":"fwd","v":4,"p":[[-55.1,20.1,135],[-53.8,18.8,135],[-52.5,17.5,135],[-51.3,16.3,135],[-50,15,135],[-48.7,13.7,135],[-47.5,12.5,135],[-46.2,11.2,135],[-44.9,9.9,135],[-43.6,8.6,135],[-42.4,7.4,135]]},{"mode":"blend","p":[[-42.4,7.4,135],[-42.3,7.3,134],[-42.3,7.1,133],[-42.1,6.8,131],[-42,6.5,128],[-41.8,6,125],[-41.6,5.5,121],[-41.4,5,117],[-41.2,4.5,113],[-41,3.9,108],[-40.7,3.4,104],[-40.5,2.9,100],[-40.4,2.5,97],[-40.2,2.1,94],[-40.1,1.8,92],[-40,1.7,91],[-40,1.6,90]]}]},{"id":9,"name":"結束","src":"草稿","len":0,"rev":0,"doneText":"報告結束","done":{"x":-40,"y":1.6,"h":90},"cps":[{"x":-40,"y":1.6,"text":"空檔"},{"x":-40,"y":1.6,"text":"繫纜"},{"x":-40,"y":1.6,"text":"熄火、報告結束"}],"segs":[{"mode":"hold","p":[[-40,1.6,90],[-40,1.6,90]]}]}],"obj":{"pole":[-35,0],"berthC":[-40,1.6],"berth":{"x":-40,"y":1.6,"h":90},"revY":14.5,"laneY":23,"back":[-110,14.5],"M":[-129,151.6],"uC":[-157.5,133.9],"uR":20.3,"waitP":[-139,155.6],"buoys":[{"p":[-30,28],"red":false},{"p":[30,28],"red":true},{"p":[90,28],"red":false}],"dock":{"x0":-45.5,"x1":-17,"width":3},"E1":[-51.7,14.5],"revEnd":[-110,14.5],"accelY":113.6,"refPosts":[[-35.2,-3.4],[-31.6,-3.4],[-28,-3.4],[-24.4,-3.4],[-20.8,-3.4],[-17.2,-3.4]],"aimPost":[-31.6,-3.4],"bankNearY":-22,"bankFarY":195,"gangwayX":-19.5,"frames":[{"x":-22.5,"kind":"cube"},{"x":-28.5,"kind":"house"}]}},"strategy_ebb":{"m":1,"turnR":"右","awayDir":"左","shoreDir":"左","offDir":"右","items":[{"id":0,"name":"開始","src":"草稿","len":0,"rev":0,"doneText":"報告完成、解纜後","done":{"x":40,"y":1.6,"h":270},"cps":[{"x":40,"y":1.6,"text":"穿救生衣、開船前檢查"},{"x":40,"y":1.6,"text":"空檔發動"},{"x":40,"y":1.6,"text":"報告開始"}],"segs":[{"mode":"hold","p":[[40,1.6,270],[40,1.6,270]]}]},{"id":1,"name":"離岸","src":"口訣","len":20,"rev":17,"doneText":"船身與碼頭平行、船尾對準最高大樓","done":{"x":51.7,"y":14.5,"h":270},"cps":[{"x":35.3,"y":1.6,"text":"向岸舵（左）打滿、進檔不加油"},{"x":38.6,"y":5,"text":"船尾開大於 45 度，喊「前纜收」"},{"x":38.6,"y":5,"text":"空檔 → 離岸舵（回正），喊「叭、叭、叭」三聲"},{"x":40.7,"y":7.1,"text":"R 檔加油到 18 節的位置"},{"x":45.7,"y":12,"text":"退後離岸約 10 公尺 → 向岸舵（左）打滿"},{"x":51.7,"y":14.5,"text":"快跟碼頭平行 → 離岸舵（回正）"},{"x":51.7,"y":14.5,"text":"科目完成，接續直線倒車"}],"segs":[{"mode":"pivot","p":[[40,1.6,270],[40,1.9,266],[40,2.2,263],[39.9,2.5,259],[39.8,2.8,255],[39.7,3.1,251],[39.6,3.4,248],[39.5,3.7,244],[39.4,4,240],[39.2,4.2,236],[39,4.5,233],[38.8,4.7,229],[38.6,5,225]]},{"mode":"rev","v":7,"p":[[38.6,5,225],[39.3,5.7,225],[40,6.4,225],[40.7,7.1,225],[41.4,7.8,225],[42.1,8.5,225],[42.9,9.2,225],[43.6,9.9,225],[44.3,10.6,225],[45,11.3,225],[45.7,12,225]]},{"mode":"rev","v":8,"p":[[45.7,12,225],[46.2,12.5,230],[46.8,13,235],[47.5,13.4,240],[48.1,13.7,245],[48.8,14,250],[49.5,14.2,255],[50.2,14.4,260],[51,14.5,265],[51.7,14.5,270]]}]},{"id":2,"name":"直線倒車","src":"口訣","len":58,"rev":58,"doneText":"直線倒退到後退點","done":{"x":110,"y":14.5,"h":270},"cps":[{"x":55.7,"y":14.5,"text":"速度不動（18 節位置），船尾對準最高大樓，喊「目標對準」"},{"x":80.9,"y":14.5,"text":"保持直線：偏了就修，打舵方向＝船尾轉向"},{"x":110,"y":14.5,"text":"倒退到後退點，考官說「科目完成」：空檔 → D 檔、油門直接 18 節，接續 S 型"}],"segs":[{"mode":"rev","v":6,"p":[[51.7,14.5,270],[54.4,14.5,270],[57,14.5,270],[59.7,14.5,270],[62.3,14.5,270],[65,14.5,270],[67.6,14.5,270],[70.3,14.5,270],[72.9,14.5,270],[75.6,14.5,270],[78.2,14.5,270],[80.9,14.5,270],[83.5,14.5,270],[86.2,14.5,270],[88.8,14.5,270],[91.5,14.5,270],[94.1,14.5,270],[96.8,14.5,270],[99.4,14.5,270],[102.1,14.5,270],[104.7,14.5,270],[107.4,14.5,270],[110,14.5,270]]}]},{"id":3,"name":"S 型","src":"草稿","len":247,"rev":0,"doneText":"通過第 3 顆浮球、恢復平行直線","done":{"x":-130,"y":18.5,"h":270},"cps":[{"x":94,"y":18.5,"text":"科目完成後，往右（外側）出去，與第 1 顆球平行、相距一個船身"},{"x":55,"y":18.5,"text":"保持平行直線前進（18 節）"},{"x":30,"y":18.5,"text":"第 1 顆：球在右舷，過球後小角度切入"},{"x":-30,"y":37.5,"text":"第 2 顆：球在左舷（船走外側），過球就回舵"},{"x":-90,"y":18.5,"text":"第 3 顆：球在右舷，出 S 保持平行"},{"x":-115,"y":18.5,"text":"出 S 型：與球列平行、直線前進，接 90 度轉向"}],"segs":[{"mode":"fwd","v":10,"p":[[110,14.5,286],[105.8,15.7,284],[100,17,279],[94.1,17.6,274],[88,17.9,273],[81.6,18.3,273],[76,18.5,272],[72.6,18.5,270],[70,18.5,270],[67.4,18.5,270],[65,18.5,270],[62.5,18.5,270],[60,18.5,270],[57.5,18.5,270],[55,18.5,270],[52.5,18.5,270],[50,18.5,270],[47.5,18.5,270],[45,18.5,270],[42.5,18.5,270],[40,18.5,270],[37.5,18.5,270],[35,18.5,270],[32.4,18.5,270],[30,18.5,271],[27.9,18.6,273],[26,18.7,276],[24,19,279],[22,19.3,281],[20,19.8,284],[18,20.3,286],[16,20.9,288],[14,21.6,290],[12,22.4,292],[10,23.3,293],[8,24.1,294],[6,25.1,295],[4,26,296],[2,27,296],[0,28,296],[-2,29,296],[-4,30,296],[-6,30.9,295],[-8,31.9,294],[-10,32.8,293],[-12,33.6,292],[-14,34.4,290],[-16,35.1,288],[-18,35.7,286],[-20,36.2,284],[-22,36.7,281],[-24,37,279],[-26,37.3,276],[-28,37.4,273],[-30,37.5,270],[-32,37.4,267],[-34,37.3,264],[-36,37,261],[-38,36.7,259],[-40,36.2,256],[-42,35.7,254],[-44,35.1,252],[-46,34.4,250],[-48,33.6,248],[-50,32.8,247],[-52,31.9,246],[-54,30.9,245],[-56,30,244],[-58,29,244],[-60,28,244],[-62,27,244],[-64,26,244],[-66,25.1,245],[-68,24.1,246],[-70,23.3,247],[-72,22.4,248],[-74,21.6,250],[-76,20.9,252],[-78,20.3,254],[-80,19.8,256],[-82,19.3,259],[-84,19,261],[-86,18.7,264],[-87.9,18.6,267],[-90,18.5,269],[-92.4,18.5,270],[-95,18.5,270],[-97.5,18.5,270],[-100,18.5,270],[-102.5,18.5,270],[-105,18.5,270],[-107.5,18.5,270],[-110,18.5,270],[-112.5,18.5,270],[-115,18.5,270],[-117.5,18.5,270],[-120,18.5,270],[-122.5,18.5,270],[-125,18.5,270],[-127.8,18.5,270],[-130,18.5,270]]}]},{"id":4,"name":"90 度轉向（一）","src":"口訣","len":78,"rev":0,"doneText":"航向轉到位（±5°）、舵回正","done":{"x":-197,"y":40.6,"h":356},"cps":[{"x":-146,"y":18.5,"text":"喊「右 90 度」"},{"x":-160,"y":18.5,"text":"喊「右滿舵」，轉滿 3 圈"},{"x":-185.8,"y":22.9,"text":"接近新航向，提前回舵"},{"x":-197,"y":40.6,"text":"喊「90 度到」"}],"segs":[{"mode":"fwd","v":9,"p":[[-130,18.5,270],[-133.7,18.5,270],[-137.5,18.5,270],[-141.2,18.5,270],[-145,18.5,270],[-148.7,18.5,270],[-152.5,18.5,270],[-156.2,18.5,270],[-160,18.5,270]]},{"mode":"fwd","v":6,"p":[[-160,18.5,270],[-160.5,18.5,270],[-161.1,18.5,270],[-161.6,18.5,270],[-162.2,18.5,270],[-162.7,18.5,270],[-163.2,18.5,270],[-163.8,18.5,270],[-164.3,18.5,270],[-164.9,18.5,271],[-165.4,18.5,271],[-165.9,18.5,271],[-166.5,18.5,271],[-167,18.5,272],[-167.6,18.5,272],[-168.1,18.5,272],[-168.6,18.5,273],[-169.2,18.6,273],[-169.7,18.6,274],[-170.3,18.6,274],[-170.8,18.6,275],[-171.3,18.7,276],[-171.9,18.7,277],[-172.4,18.7,277],[-172.9,18.8,278],[-173.5,18.8,279],[-174,18.9,280],[-174.5,19,281],[-175,19,282],[-175.6,19.1,283],[-176.1,19.2,284],[-176.6,19.3,285],[-177.1,19.4,286],[-177.6,19.5,287],[-178.2,19.7,288],[-178.7,19.8,289],[-179.2,20,290],[-179.7,20.1,291],[-180.2,20.3,292],[-180.7,20.4,293],[-181.2,20.6,295],[-181.6,20.8,296],[-182.1,21,297],[-182.6,21.2,298],[-183.1,21.4,299],[-183.5,21.7,300],[-184,21.9,301],[-184.5,22.1,303],[-184.9,22.4,304],[-185.3,22.7,305],[-185.8,22.9,306],[-186.2,23.2,307],[-186.6,23.5,308],[-187.1,23.8,310],[-187.5,24.1,311],[-187.9,24.4,312],[-188.3,24.7,313],[-188.7,25,314],[-189,25.4,316],[-189.4,25.7,317],[-189.8,26,318],[-190.1,26.4,319],[-190.5,26.8,320],[-190.8,27.1,321],[-191.2,27.5,323],[-191.5,27.9,324],[-191.9,28.4,325],[-192.3,28.8,327],[-192.6,29.3,328],[-192.9,29.7,329],[-193.2,30.2,331],[-193.5,30.7,332],[-193.8,31.1,333],[-194.1,31.6,335],[-194.4,32.1,336],[-194.6,32.6,337],[-194.9,33.1,339],[-195.1,33.6,340],[-195.3,34.1,342],[-195.6,34.7,343],[-195.8,35.2,344],[-195.9,35.7,346],[-196.1,36.2,347],[-196.3,36.8,348],[-196.4,37.3,349],[-196.5,37.8,351],[-196.7,38.4,352],[-196.8,38.9,353],[-196.9,39.4,354],[-196.9,40,355],[-197,40.5,356],[-197,40.6,356]]}]},{"id":5,"name":"90 度轉向（二）","src":"口訣","len":84,"rev":0,"doneText":"航向轉到位（±5°）、舵回正","done":{"x":-174.9,"y":113.6,"h":86},"cps":[{"x":-197,"y":66.6,"text":"喊「右 90 度」"},{"x":-197,"y":76.6,"text":"喊「右滿舵」，轉滿 3 圈"},{"x":-192.6,"y":102.4,"text":"接近新航向，提前回舵"},{"x":-174.9,"y":113.6,"text":"喊「90 度到」"}],"segs":[{"mode":"fwd","v":9,"p":[[-197,40.6,0],[-197,45.1,0],[-197,49.6,0],[-197,54.1,0],[-197,58.6,0],[-197,63.1,0],[-197,67.6,0],[-197,72.1,0],[-197,76.6,0]]},{"mode":"fwd","v":6,"p":[[-197,76.6,0],[-197,77.1,0],[-197,77.7,0],[-197,78.2,0],[-197,78.8,0],[-197,79.3,0],[-197,79.8,0],[-197,80.4,0],[-197,80.9,0],[-197,81.5,1],[-197,82,1],[-197,82.5,1],[-197,83.1,1],[-197,83.6,2],[-197,84.2,2],[-197,84.7,2],[-197,85.2,3],[-197,85.8,3],[-197,86.3,4],[-196.9,86.8,4],[-196.9,87.4,5],[-196.9,87.9,6],[-196.8,88.5,7],[-196.8,89,7],[-196.8,89.5,8],[-196.7,90.1,9],[-196.6,90.6,10],[-196.6,91.1,11],[-196.5,91.6,12],[-196.4,92.2,13],[-196.3,92.7,14],[-196.2,93.2,15],[-196.1,93.7,16],[-196,94.2,17],[-195.9,94.8,18],[-195.7,95.3,19],[-195.6,95.8,20],[-195.4,96.3,21],[-195.3,96.8,22],[-195.1,97.3,23],[-194.9,97.8,25],[-194.7,98.2,26],[-194.5,98.7,27],[-194.3,99.2,28],[-194.1,99.7,29],[-193.9,100.1,30],[-193.6,100.6,31],[-193.4,101,33],[-193.1,101.5,34],[-192.9,101.9,35],[-192.6,102.4,36],[-192.3,102.8,37],[-192,103.2,38],[-191.8,103.6,40],[-191.5,104.1,41],[-191.1,104.5,42],[-190.8,104.9,43],[-190.5,105.2,44],[-190.2,105.6,46],[-189.8,106,47],[-189.5,106.4,48],[-189.1,106.7,49],[-188.8,107.1,50],[-188.4,107.4,51],[-188,107.8,53],[-187.6,108.1,54],[-187.2,108.5,55],[-186.7,108.8,57],[-186.3,109.2,58],[-185.8,109.5,59],[-185.3,109.8,61],[-184.9,110.1,62],[-184.4,110.4,63],[-183.9,110.7,65],[-183.4,111,66],[-182.9,111.2,67],[-182.4,111.5,69],[-181.9,111.7,70],[-181.4,111.9,72],[-180.9,112.2,73],[-180.4,112.3,74],[-179.8,112.5,76],[-179.3,112.7,77],[-178.8,112.9,78],[-178.2,113,79],[-177.7,113.1,81],[-177.2,113.3,82],[-176.6,113.4,83],[-176.1,113.5,84],[-175.6,113.5,85],[-175,113.6,86],[-174.9,113.6,86]]}]},{"id":6,"name":"直線加速","src":"口訣","len":304,"rev":0,"doneText":"船身經過搜救球正橫","done":{"x":129,"y":113.6,"h":90},"cps":[{"x":-162.9,"y":113.6,"text":"喊「直線加速」"},{"x":-134.9,"y":113.6,"text":"船頭對準最高大樓，對準了才加速"},{"x":40,"y":113.6,"text":"加速並維持約 24 節"},{"x":129,"y":113.6,"text":"經過搜救球：考官說「科目完成」"}],"segs":[{"mode":"fwd","v":34,"p":[[-174.9,113.6,90],[-167.3,113.6,90],[-159.7,113.6,90],[-152.1,113.6,90],[-144.5,113.6,90],[-136.9,113.6,90],[-129.3,113.6,90],[-121.7,113.6,90],[-114.2,113.6,90],[-106.6,113.6,90],[-99,113.6,90],[-91.4,113.6,90],[-83.8,113.6,90],[-76.2,113.6,90],[-68.6,113.6,90],[-61,113.6,90],[-53.4,113.6,90],[-45.8,113.6,90],[-38.2,113.6,90],[-30.6,113.6,90],[-23,113.6,90],[-15.4,113.6,90],[-7.8,113.6,90],[-0.2,113.6,90],[7.4,113.6,90],[15,113.6,90],[22.6,113.6,90],[30.2,113.6,90],[37.8,113.6,90],[45.4,113.6,90],[53,113.6,90],[60.6,113.6,90],[68.2,113.6,90],[75.8,113.6,90],[83.4,113.6,90],[91,113.6,90],[98.6,113.6,90],[106.2,113.6,90],[113.8,113.6,90],[121.4,113.6,90],[129,113.6,90]]}]},{"id":7,"name":"人員收救","src":"口訣","len":115,"rev":0,"doneText":"竿子碰到球（船停、空檔）","done":{"x":126.8,"y":149.1,"h":270},"cps":[{"x":141,"y":113.6,"text":"自己記得減速，回 18 節"},{"x":175.3,"y":131.4,"text":"18 節左迴轉"},{"x":157.5,"y":149.1,"text":"喊「人員收救」"},{"x":141.8,"y":149.1,"text":"頂流慢速接近，球放右舷"},{"x":130.8,"y":149.1,"text":"球到右舷中段：倒車煞停、空檔"},{"x":129,"y":151.6,"text":"右舷船尾人員用 1.5 m 竿子碰球"}],"segs":[{"mode":"fwd","v":20,"p":[[129,113.6,90],[134.7,113.6,90],[140.4,113.6,90],[146.1,113.6,90],[151.8,113.6,90],[157.5,113.6,90]]},{"mode":"fwd","v":18,"p":[[157.5,113.6,90],[159,113.7,85],[160.6,113.9,80],[162.1,114.2,75],[163.6,114.7,70],[165,115.3,65],[166.4,116,60],[167.7,116.8,55],[168.9,117.8,50],[170.1,118.8,45],[171.1,120,40],[172,121.2,35],[172.9,122.5,30],[173.6,123.9,25],[174.2,125.3,20],[174.6,126.8,15],[175,128.3,10],[175.2,129.8,5],[175.3,131.4,0],[175.2,132.9,355],[175,134.5,350],[174.6,136,345],[174.2,137.4,340],[173.6,138.9,335],[172.9,140.3,330],[172,141.6,325],[171.1,142.8,320],[170.1,143.9,315],[168.9,145,310],[167.7,145.9,305],[166.4,146.7,300],[165,147.5,295],[163.6,148.1,290],[162.1,148.5,285],[160.6,148.9,280],[159,149.1,275],[157.5,149.1,270]]},{"mode":"fwd","v":7,"p":[[157.5,149.1,270],[151.4,149.1,270],[145.2,149.1,270],[139.1,149.1,270],[133,149.1,270],[126.8,149.1,270]]}]},{"id":8,"name":"靠岸","src":"口訣","len":221,"rev":12,"doneText":"靠妥、空檔、舵回正","done":{"x":40,"y":1.6,"h":270},"cps":[{"x":132.8,"y":149.1,"text":"科目完成後，倒退到搜救球後方待命"},{"x":139,"y":147.6,"text":"自己控船、頂流保持位置；考官說「科目靠岸」才開始靠岸"},{"x":55.1,"y":20.1,"text":"45 度進岸，對準碼頭黃色柱子（左邊第二根）"},{"x":48.4,"y":13.4,"text":"船頭距碼頭 10 公尺：D 檔（減速）"},{"x":42.4,"y":7.4,"text":"3–5 公尺：離岸舵（右）"},{"x":41.2,"y":4.5,"text":"船頭轉動時：空檔 → 向岸舵（左）→ R 檔煞停 → 空檔"},{"x":40,"y":1.6,"text":"停好後回正舵"}],"segs":[{"mode":"rev","v":3,"p":[[126.8,149.1,277],[128.3,148.9,277],[129.9,148.8,277],[131.4,148.6,277],[132.9,148.4,277],[134.4,148.2,277],[136,148,277],[137.5,147.8,277],[139,147.6,277]]},{"mode":"hold","v":3.2,"p":[[139,147.6,270],[139,147.6,270]]},{"mode":"fwd","v":16,"p":[[139,147.6,194],[138.1,143.9,194],[136.8,139.2,194],[135.4,133.5,194],[133.8,127.2,194],[132,120.4,194],[130.2,113.2,194],[128.4,106,194],[126.5,98.8,194],[124.7,91.8,194],[123.1,85.3,194],[121.5,78.8,193],[120,71.9,192],[118.6,64.7,191],[117.1,57.4,191],[115.7,50.3,192],[114.2,43.5,193],[112.6,37.1,195],[110.9,31.5,199],[109.1,26.7,204],[107.2,23,213],[105,20.5,228],[102.7,19,247],[100.2,18.4,264],[97.6,18.5,277],[94.9,19.1,286],[92.2,20,290],[89.6,21.1,291],[87,22,288],[84.5,22.7,282],[82.2,23,273],[79.9,23,270],[77.5,23,270],[75.2,23,270],[72.8,23,270],[70.6,23,270],[68.5,23,270],[66.5,23,270],[64.8,23,270],[63.3,23,270],[62.2,23,270]]},{"mode":"fwd","v":6,"p":[[62.2,23,270],[61.3,23,265],[60.4,22.9,260],[59.6,22.7,255],[58.7,22.4,250],[57.9,22.1,245],[57.2,21.7,240],[56.4,21.2,235],[55.7,20.7,230],[55.1,20.1,225]]},{"mode":"fwd","v":4,"p":[[55.1,20.1,225],[53.8,18.8,225],[52.5,17.5,225],[51.3,16.3,225],[50,15,225],[48.7,13.7,225],[47.5,12.5,225],[46.2,11.2,225],[44.9,9.9,225],[43.6,8.6,225],[42.4,7.4,225]]},{"mode":"blend","p":[[42.4,7.4,225],[42.3,7.3,226],[42.3,7.1,227],[42.1,6.8,229],[42,6.5,232],[41.8,6,235],[41.6,5.5,239],[41.4,5,243],[41.2,4.5,248],[41,3.9,252],[40.7,3.4,256],[40.5,2.9,260],[40.4,2.5,263],[40.2,2.1,266],[40.1,1.8,268],[40,1.7,269],[40,1.6,270]]}]},{"id":9,"name":"結束","src":"草稿","len":0,"rev":0,"doneText":"報告結束","done":{"x":40,"y":1.6,"h":270},"cps":[{"x":40,"y":1.6,"text":"空檔"},{"x":40,"y":1.6,"text":"繫纜"},{"x":40,"y":1.6,"text":"熄火、報告結束"}],"segs":[{"mode":"hold","p":[[40,1.6,270],[40,1.6,270]]}]}],"obj":{"pole":[35,0],"berthC":[40,1.6],"berth":{"x":40,"y":1.6,"h":270},"revY":14.5,"laneY":23,"back":[110,14.5],"M":[129,151.6],"uC":[157.5,131.4],"uR":17.8,"waitP":[139,147.6],"buoys":[{"p":[30,28],"red":false},{"p":[-30,28],"red":true},{"p":[-90,28],"red":false}],"dock":{"x0":17,"x1":45.5,"width":3},"E1":[51.7,14.5],"revEnd":[110,14.5],"accelY":113.6,"refPosts":[[35.2,-3.4],[31.6,-3.4],[28,-3.4],[24.4,-3.4],[20.8,-3.4],[17.2,-3.4]],"aimPost":[31.6,-3.4],"bankNearY":-22,"bankFarY":195,"gangwayX":19.5,"frames":[{"x":22.5,"kind":"cube"},{"x":28.5,"kind":"house"}]}},"s168_flood":{"m":-1,"turnR":"左","awayDir":"右","shoreDir":"右","offDir":"左","items":[{"id":0,"name":"開始","src":"草稿","len":0,"rev":0,"doneText":"報告完成、解纜後","done":{"x":-40,"y":1.4,"h":90},"cps":[{"x":-40,"y":1.4,"text":"穿救生衣、開船前檢查"},{"x":-40,"y":1.4,"text":"空檔發動"},{"x":-40,"y":1.4,"text":"報告開始"}],"segs":[{"mode":"hold","p":[[-40,1.4,90],[-40,1.4,90]]}]},{"id":1,"name":"離岸","src":"口訣","len":18,"rev":15,"doneText":"船身與碼頭平行、船尾對準最高大樓","done":{"x":-50.7,"y":13.1,"h":90},"cps":[{"x":-36.2,"y":1.4,"text":"向岸舵（右）打滿、進檔不加油"},{"x":-38.9,"y":4.1,"text":"船尾開大於 45 度，喊「前纜收」"},{"x":-38.9,"y":4.1,"text":"空檔 → 離岸舵（回正），喊「叭、叭、叭」三聲"},{"x":-41,"y":6.2,"text":"R 檔加油到 18 節的位置"},{"x":-46,"y":11.1,"text":"退後離岸約 10 公尺 → 向岸舵（右）打滿"},{"x":-50.7,"y":13.1,"text":"快跟碼頭平行 → 離岸舵（回正）"},{"x":-50.7,"y":13.1,"text":"科目完成，接續直線倒車"}],"segs":[{"mode":"pivot","p":[[-40,1.4,90],[-40,1.6,94],[-40,1.9,98],[-39.9,2.1,101],[-39.9,2.4,105],[-39.8,2.6,109],[-39.7,2.8,113],[-39.6,3.1,116],[-39.5,3.3,120],[-39.4,3.5,124],[-39.2,3.7,128],[-39.1,3.9,131],[-38.9,4.1,135]]},{"mode":"rev","v":7,"p":[[-38.9,4.1,135],[-39.6,4.8,135],[-40.3,5.5,135],[-41,6.2,135],[-41.7,6.9,135],[-42.4,7.6,135],[-43.1,8.3,135],[-43.9,9,135],[-44.6,9.7,135],[-45.3,10.4,135],[-46,11.1,135]]},{"mode":"rev","v":8,"p":[[-46,11.1,135],[-46.4,11.5,130],[-46.9,11.9,125],[-47.4,12.2,120],[-47.9,12.5,115],[-48.4,12.7,110],[-49,12.9,105],[-49.6,13,100],[-50.2,13.1,95],[-50.7,13.1,90]]}]},{"id":2,"name":"直線倒車","src":"口訣","len":59,"rev":59,"doneText":"直線倒退到後退點","done":{"x":-110,"y":13.1,"h":90},"cps":[{"x":-54.7,"y":13.1,"text":"速度不動（18 節位置），船尾對準最高大樓，喊「目標對準」"},{"x":-80.4,"y":13.1,"text":"保持直線：偏了就修，打舵方向＝船尾轉向"},{"x":-110,"y":13.1,"text":"倒退到後退點，考官說「科目完成」：空檔 → D 檔、油門直接 18 節，接續 S 型"}],"segs":[{"mode":"rev","v":6,"p":[[-50.7,13.1,90],[-53.4,13.1,90],[-56.1,13.1,90],[-58.8,13.1,90],[-61.5,13.1,90],[-64.2,13.1,90],[-66.9,13.1,90],[-69.6,13.1,90],[-72.3,13.1,90],[-75,13.1,90],[-77.7,13.1,90],[-80.4,13.1,90],[-83.1,13.1,90],[-85.8,13.1,90],[-88.5,13.1,90],[-91.1,13.1,90],[-93.8,13.1,90],[-96.5,13.1,90],[-99.2,13.1,90],[-101.9,13.1,90],[-104.6,13.1,90],[-107.3,13.1,90],[-110,13.1,90]]}]},{"id":3,"name":"S 型","src":"草稿","len":246,"rev":0,"doneText":"通過第 3 顆浮球、恢復平行直線","done":{"x":130,"y":20.5,"h":90},"cps":[{"x":-94,"y":17.1,"text":"科目完成後，往左（外側）出去，與第 1 顆球平行、相距一個船身"},{"x":-55,"y":20.5,"text":"保持平行直線前進（18 節）"},{"x":-30,"y":20.5,"text":"第 1 顆：球在左舷（左進），過球後小角度切入"},{"x":30,"y":35.5,"text":"第 2 顆：球在右舷（船走外側），過球就回舵"},{"x":90,"y":20.5,"text":"第 3 顆：球在左舷，出 S 保持平行"},{"x":115,"y":20.5,"text":"出 S 型：與球列平行、直線前進，接 90 度轉向"}],"segs":[{"mode":"fwd","v":10,"p":[[-110,13.1,77],[-105.7,14.1,76],[-100,15.6,72],[-94.1,17.9,70],[-88,19.9,78],[-81.6,20.5,87],[-76,20.5,90],[-72.6,20.5,90],[-70,20.5,90],[-67.4,20.5,90],[-65,20.5,90],[-62.5,20.5,90],[-60,20.5,90],[-57.5,20.5,90],[-55,20.5,90],[-52.5,20.5,90],[-50,20.5,90],[-47.5,20.5,90],[-45,20.5,90],[-42.5,20.5,90],[-40,20.5,90],[-37.5,20.5,90],[-35,20.5,90],[-32.4,20.5,90],[-30,20.5,89],[-27.9,20.6,88],[-26,20.7,85],[-24,20.9,83],[-22,21.1,81],[-20,21.5,79],[-18,21.9,77],[-16,22.4,75],[-14,23,74],[-12,23.6,72],[-10,24.3,71],[-8,24.9,70],[-6,25.7,70],[-4,26.4,69],[-2,27.2,69],[0,28,69],[2,28.8,69],[4,29.6,69],[6,30.3,70],[8,31.1,70],[10,31.8,71],[12,32.4,72],[14,33,74],[16,33.6,75],[18,34.1,77],[20,34.5,79],[22,34.9,81],[24,35.1,83],[26,35.3,85],[28,35.5,88],[30,35.5,90],[32,35.5,92],[34,35.3,95],[36,35.1,97],[38,34.9,99],[40,34.5,101],[42,34.1,103],[44,33.6,105],[46,33,106],[48,32.4,108],[50,31.8,109],[52,31.1,110],[54,30.3,110],[56,29.6,111],[58,28.8,111],[60,28,111],[62,27.2,111],[64,26.4,111],[66,25.7,110],[68,24.9,110],[70,24.3,109],[72,23.6,108],[74,23,106],[76,22.4,105],[78,21.9,103],[80,21.5,101],[82,21.1,99],[84,20.9,97],[86,20.7,95],[87.9,20.6,92],[90,20.5,91],[92.4,20.5,90],[95,20.5,90],[97.5,20.5,90],[100,20.5,90],[102.5,20.5,90],[105,20.5,90],[107.5,20.5,90],[110,20.5,90],[112.5,20.5,90],[115,20.5,90],[117.5,20.5,90],[120,20.5,90],[122.5,20.5,90],[125,20.5,90],[127.8,20.5,90],[130,20.5,90]]}]},{"id":4,"name":"90 度轉向（一）","src":"口訣","len":65,"rev":0,"doneText":"航向轉到位（±5°）、舵回正","done":{"x":187.3,"y":35.4,"h":4},"cps":[{"x":146,"y":20.5,"text":"喊「左 90 度」"},{"x":160,"y":20.5,"text":"喊「左滿舵」，轉滿 3 圈"},{"x":178.8,"y":23.1,"text":"接近新航向，提前回舵"},{"x":187.3,"y":35.4,"text":"喊「90 度到」"}],"segs":[{"mode":"fwd","v":9,"p":[[130,20.5,90],[133.8,20.5,90],[137.5,20.5,90],[141.3,20.5,90],[145,20.5,90],[148.8,20.5,90],[152.5,20.5,90],[156.3,20.5,90],[160,20.5,90]]},{"mode":"fwd","v":6,"p":[[160,20.5,90],[160.5,20.5,90],[161.1,20.5,90],[161.6,20.5,90],[162.2,20.5,90],[162.7,20.5,90],[163.2,20.5,90],[163.8,20.5,89],[164.3,20.5,89],[164.9,20.5,89],[165.4,20.5,89],[165.9,20.5,88],[166.5,20.5,88],[167,20.5,87],[167.6,20.5,86],[168.1,20.6,86],[168.6,20.6,85],[169.2,20.6,84],[169.7,20.7,83],[170.2,20.7,82],[170.8,20.8,81],[171.3,20.8,80],[171.8,20.9,79],[172.4,21,77],[172.9,21.1,76],[173.4,21.2,75],[173.9,21.3,73],[174.4,21.4,72],[175,21.5,70],[175.5,21.7,68],[176,21.8,67],[176.4,22,65],[176.9,22.2,64],[177.4,22.4,62],[177.9,22.6,60],[178.4,22.8,58],[178.8,23.1,57],[179.3,23.3,55],[179.7,23.6,53],[180.1,23.9,51],[180.5,24.1,50],[181,24.4,48],[181.4,24.7,46],[181.7,25.1,44],[182.1,25.4,43],[182.5,25.7,41],[182.9,26.1,39],[183.3,26.6,37],[183.7,27,35],[184,27.4,33],[184.3,27.9,31],[184.7,28.3,29],[185,28.8,27],[185.3,29.3,25],[185.5,29.7,23],[185.8,30.2,21],[186,30.7,19],[186.2,31.2,17],[186.4,31.8,15],[186.6,32.3,13],[186.8,32.8,11],[186.9,33.3,10],[187,33.9,8],[187.1,34.4,7],[187.2,34.9,5],[187.3,35.4,4]]}]},{"id":5,"name":"90 度轉向（二）","src":"口訣","len":71,"rev":0,"doneText":"航向轉到位（±5°）、舵回正","done":{"x":172.4,"y":98.7,"h":274},"cps":[{"x":187.3,"y":61.4,"text":"喊「左 90 度」"},{"x":187.3,"y":71.4,"text":"喊「左滿舵」，轉滿 3 圈"},{"x":184.7,"y":90.2,"text":"接近新航向，提前回舵"},{"x":172.4,"y":98.7,"text":"喊「90 度到」"}],"segs":[{"mode":"fwd","v":9,"p":[[187.3,35.4,0],[187.3,39.9,0],[187.3,44.4,0],[187.3,48.9,0],[187.3,53.4,0],[187.3,57.9,0],[187.3,62.4,0],[187.3,66.9,0],[187.3,71.4,0]]},{"mode":"fwd","v":6,"p":[[187.3,71.4,0],[187.3,71.9,360],[187.3,72.5,360],[187.3,73,360],[187.3,73.5,360],[187.3,74.1,360],[187.3,74.6,360],[187.3,75.2,359],[187.3,75.7,359],[187.3,76.2,359],[187.3,76.8,359],[187.3,77.3,358],[187.3,77.9,358],[187.3,78.4,357],[187.2,78.9,356],[187.2,79.5,356],[187.2,80,355],[187.2,80.6,354],[187.1,81.1,353],[187.1,81.6,352],[187,82.2,351],[187,82.7,350],[186.9,83.2,349],[186.8,83.7,347],[186.7,84.3,346],[186.6,84.8,345],[186.5,85.3,343],[186.4,85.8,342],[186.3,86.3,340],[186.1,86.8,338],[186,87.3,337],[185.8,87.8,335],[185.6,88.3,334],[185.4,88.8,332],[185.2,89.3,330],[185,89.7,328],[184.7,90.2,327],[184.5,90.6,325],[184.2,91.1,323],[183.9,91.5,321],[183.7,91.9,320],[183.4,92.3,318],[183.1,92.7,316],[182.7,93.1,314],[182.4,93.5,313],[182.1,93.9,311],[181.7,94.3,309],[181.2,94.7,307],[180.8,95,305],[180.4,95.4,303],[179.9,95.7,301],[179.5,96.1,299],[179,96.4,297],[178.5,96.6,295],[178,96.9,293],[177.6,97.2,291],[177.1,97.4,289],[176.5,97.6,287],[176,97.8,285],[175.5,98,283],[175,98.1,281],[174.5,98.3,280],[173.9,98.4,278],[173.4,98.5,277],[172.9,98.6,275],[172.4,98.7,274]]}]},{"id":6,"name":"直線加速","src":"口訣","len":297,"rev":0,"doneText":"船身經過搜救球正橫","done":{"x":-125,"y":98.7,"h":270},"cps":[{"x":160.4,"y":98.7,"text":"喊「直線加速」"},{"x":132.4,"y":98.7,"text":"船頭對準最高大樓，對準了才加速"},{"x":-40,"y":98.7,"text":"加速並維持約 24 節"},{"x":-125,"y":98.7,"text":"經過搜救球：考官說「科目完成」"}],"segs":[{"mode":"fwd","v":34,"p":[[172.4,98.7,270],[165,98.7,270],[157.5,98.7,270],[150.1,98.7,270],[142.7,98.7,270],[135.2,98.7,270],[127.8,98.7,270],[120.4,98.7,270],[112.9,98.7,270],[105.5,98.7,270],[98.1,98.7,270],[90.6,98.7,270],[83.2,98.7,270],[75.8,98.7,270],[68.3,98.7,270],[60.9,98.7,270],[53.4,98.7,270],[46,98.7,270],[38.6,98.7,270],[31.1,98.7,270],[23.7,98.7,270],[16.3,98.7,270],[8.8,98.7,270],[1.4,98.7,270],[-6,98.7,270],[-13.5,98.7,270],[-20.9,98.7,270],[-28.3,98.7,270],[-35.8,98.7,270],[-43.2,98.7,270],[-50.6,98.7,270],[-58.1,98.7,270],[-65.5,98.7,270],[-73,98.7,270],[-80.4,98.7,270],[-87.8,98.7,270],[-95.3,98.7,270],[-102.7,98.7,270],[-110.1,98.7,270],[-117.6,98.7,270],[-125,98.7,270]]}]},{"id":7,"name":"人員收救","src":"口訣","len":110,"rev":0,"doneText":"竿子碰到球（船停、空檔）","done":{"x":-123.1,"y":139,"h":90},"cps":[{"x":-137,"y":98.7,"text":"自己記得減速，回 18 節"},{"x":-167.6,"y":118.8,"text":"18 節右迴轉"},{"x":-147.5,"y":139,"text":"喊「人員收救」"},{"x":-138.1,"y":139,"text":"頂流慢速接近，球放右舷"},{"x":-127.1,"y":139,"text":"球到右舷中段：倒車煞停、空檔"},{"x":-125,"y":136.7,"text":"右舷船尾人員用 1.5 m 竿子碰球"}],"segs":[{"mode":"fwd","v":20,"p":[[-125,98.7,270],[-129.5,98.7,270],[-134,98.7,270],[-138.5,98.7,270],[-143,98.7,270],[-147.5,98.7,270]]},{"mode":"fwd","v":18,"p":[[-147.5,98.7,270],[-149.3,98.8,275],[-151,99,280],[-152.7,99.4,285],[-154.4,99.9,290],[-156,100.6,295],[-157.6,101.4,300],[-159.1,102.3,305],[-160.5,103.4,310],[-161.7,104.6,315],[-162.9,105.9,320],[-164,107.3,325],[-165,108.8,330],[-165.8,110.3,335],[-166.4,111.9,340],[-167,113.6,345],[-167.3,115.3,350],[-167.6,117.1,355],[-167.6,118.8,0],[-167.6,120.6,5],[-167.3,122.3,10],[-167,124,15],[-166.4,125.7,20],[-165.8,127.3,25],[-165,128.9,30],[-164,130.4,35],[-162.9,131.8,40],[-161.7,133.1,45],[-160.5,134.3,50],[-159.1,135.3,55],[-157.6,136.3,60],[-156,137.1,65],[-154.4,137.8,70],[-152.7,138.3,75],[-151,138.7,80],[-149.3,138.9,85],[-147.5,139,90]]},{"mode":"fwd","v":7,"p":[[-147.5,139,90],[-142.6,139,90],[-137.8,139,90],[-132.9,139,90],[-128,139,90],[-123.1,139,90]]}]},{"id":8,"name":"靠岸","src":"口訣","len":212,"rev":12,"doneText":"靠妥、空檔、舵回正","done":{"x":-40,"y":1.4,"h":90},"cps":[{"x":-129.1,"y":139,"text":"科目完成後，倒退到搜救球後方待命"},{"x":-135,"y":140.5,"text":"自己控船、頂流保持位置；考官說「科目靠岸」才開始靠岸"},{"x":-54.4,"y":19.4,"text":"45 度進岸，對準碼頭黃色柱子（右邊第二根）"},{"x":-47.7,"y":12.7,"text":"船頭距碼頭 10 公尺：D 檔（減速）"},{"x":-41.7,"y":6.7,"text":"3–5 公尺：離岸舵（左）"},{"x":-40.8,"y":4,"text":"船頭轉動時：空檔 → 向岸舵（右）→ R 檔煞停 → 空檔"},{"x":-40,"y":1.4,"text":"停好後回正舵"}],"segs":[{"mode":"rev","v":3,"p":[[-123.1,139,97],[-124.6,139.2,97],[-126.1,139.4,97],[-127.6,139.5,97],[-129.1,139.7,97],[-130.6,139.9,97],[-132,140.1,97],[-133.5,140.3,97],[-135,140.5,97]]},{"mode":"hold","v":3.2,"p":[[-135,140.5,90],[-135,140.5,90]]},{"mode":"fwd","v":16,"p":[[-135,140.5,166],[-134.2,137,166],[-133.1,132.4,166],[-131.8,127.1,166],[-130.3,121.1,166],[-128.8,114.6,166],[-127.1,107.9,166],[-125.5,101,166],[-123.8,94.2,166],[-122.2,87.6,166],[-120.7,81.4,167],[-119.3,75.2,168],[-118,68.6,169],[-116.8,61.8,170],[-115.5,54.9,170],[-114.3,48.2,169],[-112.9,41.7,168],[-111.5,35.7,165],[-110,30.3,162],[-108.3,25.8,156],[-106.5,22.3,146],[-104.4,19.9,131],[-102.1,18.5,112],[-99.6,18,95],[-97,18.1,83],[-94.3,18.6,75],[-91.6,19.5,71],[-88.9,20.4,70],[-86.3,21.4,73],[-83.8,22,79],[-81.5,22.3,87],[-79.2,22.3,90],[-76.8,22.3,90],[-74.5,22.3,90],[-72.1,22.3,90],[-69.9,22.3,90],[-67.8,22.3,90],[-65.8,22.3,90],[-64.1,22.3,90],[-62.6,22.3,90],[-61.5,22.3,90]]},{"mode":"fwd","v":6,"p":[[-61.5,22.3,90],[-60.6,22.3,95],[-59.7,22.2,100],[-58.9,22,105],[-58,21.7,110],[-57.2,21.4,115],[-56.5,21,120],[-55.7,20.5,125],[-55,20,130],[-54.4,19.4,135]]},{"mode":"fwd","v":4,"p":[[-54.4,19.4,135],[-53.1,18.1,135],[-51.8,16.8,135],[-50.6,15.6,135],[-49.3,14.3,135],[-48,13,135],[-46.7,11.7,135],[-45.5,10.5,135],[-44.2,9.2,135],[-42.9,7.9,135],[-41.7,6.7,135]]},{"mode":"blend","p":[[-41.7,6.7,135],[-41.6,6.6,134],[-41.6,6.4,133],[-41.5,6.2,131],[-41.4,5.8,128],[-41.3,5.4,125],[-41.1,5,121],[-41,4.5,117],[-40.8,4,113],[-40.7,3.5,108],[-40.5,3.1,104],[-40.4,2.6,100],[-40.3,2.2,97],[-40.2,1.9,94],[-40.1,1.6,92],[-40,1.5,91],[-40,1.4,90]]}]},{"id":9,"name":"結束","src":"草稿","len":0,"rev":0,"doneText":"報告結束","done":{"x":-40,"y":1.4,"h":90},"cps":[{"x":-40,"y":1.4,"text":"空檔"},{"x":-40,"y":1.4,"text":"繫纜"},{"x":-40,"y":1.4,"text":"熄火、報告結束"}],"segs":[{"mode":"hold","p":[[-40,1.4,90],[-40,1.4,90]]}]}],"obj":{"pole":[-35,0],"berthC":[-40,1.4],"berth":{"x":-40,"y":1.4,"h":90},"revY":13.1,"laneY":22.3,"back":[-110,13.1],"M":[-125,136.7],"uC":[-147.5,118.8],"uR":20.2,"waitP":[-135,140.5],"buoys":[{"p":[-30,28],"red":false},{"p":[30,28],"red":true},{"p":[90,28],"red":false}],"dock":{"x0":-45.5,"x1":-17,"width":3},"E1":[-50.7,13.1],"revEnd":[-110,13.1],"accelY":98.7,"refPosts":[[-35.2,-3.4],[-31.6,-3.4],[-28,-3.4],[-24.4,-3.4],[-20.8,-3.4],[-17.2,-3.4]],"aimPost":[-31.6,-3.4],"bankNearY":-22,"bankFarY":195,"gangwayX":-19.5,"frames":[{"x":-22.5,"kind":"cube"},{"x":-28.5,"kind":"house"}]}},"s168_ebb":{"m":1,"turnR":"右","awayDir":"左","shoreDir":"左","offDir":"右","items":[{"id":0,"name":"開始","src":"草稿","len":0,"rev":0,"doneText":"報告完成、解纜後","done":{"x":40,"y":1.4,"h":270},"cps":[{"x":40,"y":1.4,"text":"穿救生衣、開船前檢查"},{"x":40,"y":1.4,"text":"空檔發動"},{"x":40,"y":1.4,"text":"報告開始"}],"segs":[{"mode":"hold","p":[[40,1.4,270],[40,1.4,270]]}]},{"id":1,"name":"離岸","src":"口訣","len":18,"rev":15,"doneText":"船身與碼頭平行、船尾對準最高大樓","done":{"x":50.7,"y":13.1,"h":270},"cps":[{"x":36.3,"y":1.4,"text":"向岸舵（左）打滿、進檔不加油"},{"x":38.9,"y":4.1,"text":"船尾開大於 45 度，喊「前纜收」"},{"x":38.9,"y":4.1,"text":"空檔 → 離岸舵（回正），喊「叭、叭、叭」三聲"},{"x":41,"y":6.2,"text":"R 檔加油到 18 節的位置"},{"x":46,"y":11.1,"text":"退後離岸約 10 公尺 → 向岸舵（左）打滿"},{"x":50.7,"y":13.1,"text":"快跟碼頭平行 → 離岸舵（回正）"},{"x":50.7,"y":13.1,"text":"科目完成，接續直線倒車"}],"segs":[{"mode":"pivot","p":[[40,1.4,270],[40,1.6,266],[40,1.9,263],[39.9,2.1,259],[39.9,2.4,255],[39.8,2.6,251],[39.7,2.8,248],[39.6,3.1,244],[39.5,3.3,240],[39.4,3.5,236],[39.2,3.7,233],[39.1,3.9,229],[38.9,4.1,225]]},{"mode":"rev","v":7,"p":[[38.9,4.1,225],[39.6,4.8,225],[40.3,5.5,225],[41,6.2,225],[41.7,6.9,225],[42.4,7.6,225],[43.1,8.3,225],[43.9,9,225],[44.6,9.7,225],[45.3,10.4,225],[46,11.1,225]]},{"mode":"rev","v":8,"p":[[46,11.1,225],[46.4,11.5,230],[46.9,11.9,235],[47.4,12.2,240],[47.9,12.5,245],[48.4,12.7,250],[49,12.9,255],[49.6,13,260],[50.2,13.1,265],[50.7,13.1,270]]}]},{"id":2,"name":"直線倒車","src":"口訣","len":59,"rev":59,"doneText":"直線倒退到後退點","done":{"x":110,"y":13.1,"h":270},"cps":[{"x":54.7,"y":13.1,"text":"速度不動（18 節位置），船尾對準最高大樓，喊「目標對準」"},{"x":80.4,"y":13.1,"text":"保持直線：偏了就修，打舵方向＝船尾轉向"},{"x":110,"y":13.1,"text":"倒退到後退點，考官說「科目完成」：空檔 → D 檔、油門直接 18 節，接續 S 型"}],"segs":[{"mode":"rev","v":6,"p":[[50.7,13.1,270],[53.4,13.1,270],[56.1,13.1,270],[58.8,13.1,270],[61.5,13.1,270],[64.2,13.1,270],[66.9,13.1,270],[69.6,13.1,270],[72.3,13.1,270],[75,13.1,270],[77.7,13.1,270],[80.4,13.1,270],[83.1,13.1,270],[85.8,13.1,270],[88.5,13.1,270],[91.1,13.1,270],[93.8,13.1,270],[96.5,13.1,270],[99.2,13.1,270],[101.9,13.1,270],[104.6,13.1,270],[107.3,13.1,270],[110,13.1,270]]}]},{"id":3,"name":"S 型","src":"草稿","len":246,"rev":0,"doneText":"通過第 3 顆浮球、恢復平行直線","done":{"x":-130,"y":20.5,"h":270},"cps":[{"x":94,"y":17.1,"text":"科目完成後，往右（外側）出去，與第 1 顆球平行、相距一個船身"},{"x":55,"y":20.5,"text":"保持平行直線前進（18 節）"},{"x":30,"y":20.5,"text":"第 1 顆：球在右舷，過球後小角度切入"},{"x":-30,"y":35.5,"text":"第 2 顆：球在左舷（船走外側），過球就回舵"},{"x":-90,"y":20.5,"text":"第 3 顆：球在右舷，出 S 保持平行"},{"x":-115,"y":20.5,"text":"出 S 型：與球列平行、直線前進，接 90 度轉向"}],"segs":[{"mode":"fwd","v":10,"p":[[110,13.1,283],[105.8,14.1,284],[100,15.6,288],[94.1,17.9,290],[88,19.9,282],[81.6,20.5,273],[76,20.5,270],[72.6,20.5,270],[70,20.5,270],[67.4,20.5,270],[65,20.5,270],[62.5,20.5,270],[60,20.5,270],[57.5,20.5,270],[55,20.5,270],[52.5,20.5,270],[50,20.5,270],[47.5,20.5,270],[45,20.5,270],[42.5,20.5,270],[40,20.5,270],[37.5,20.5,270],[35,20.5,270],[32.4,20.5,270],[30,20.5,271],[27.9,20.6,272],[26,20.7,275],[24,20.9,277],[22,21.1,279],[20,21.5,281],[18,21.9,283],[16,22.4,285],[14,23,286],[12,23.6,288],[10,24.3,289],[8,24.9,290],[6,25.7,290],[4,26.4,291],[2,27.2,291],[0,28,291],[-2,28.8,291],[-4,29.6,291],[-6,30.3,290],[-8,31.1,290],[-10,31.8,289],[-12,32.4,288],[-14,33,286],[-16,33.6,285],[-18,34.1,283],[-20,34.5,281],[-22,34.9,279],[-24,35.1,277],[-26,35.3,275],[-28,35.5,272],[-30,35.5,270],[-32,35.5,268],[-34,35.3,265],[-36,35.1,263],[-38,34.9,261],[-40,34.5,259],[-42,34.1,257],[-44,33.6,255],[-46,33,254],[-48,32.4,252],[-50,31.8,251],[-52,31.1,250],[-54,30.3,250],[-56,29.6,249],[-58,28.8,249],[-60,28,249],[-62,27.2,249],[-64,26.4,249],[-66,25.7,250],[-68,24.9,250],[-70,24.3,251],[-72,23.6,252],[-74,23,254],[-76,22.4,255],[-78,21.9,257],[-80,21.5,259],[-82,21.1,261],[-84,20.9,263],[-86,20.7,265],[-87.9,20.6,268],[-90,20.5,269],[-92.4,20.5,270],[-95,20.5,270],[-97.5,20.5,270],[-100,20.5,270],[-102.5,20.5,270],[-105,20.5,270],[-107.5,20.5,270],[-110,20.5,270],[-112.5,20.5,270],[-115,20.5,270],[-117.5,20.5,270],[-120,20.5,270],[-122.5,20.5,270],[-125,20.5,270],[-127.8,20.5,270],[-130,20.5,270]]}]},{"id":4,"name":"90 度轉向（一）","src":"口訣","len":65,"rev":0,"doneText":"航向轉到位（±5°）、舵回正","done":{"x":-187.3,"y":35.4,"h":356},"cps":[{"x":-146,"y":20.5,"text":"喊「右 90 度」"},{"x":-160,"y":20.5,"text":"喊「右滿舵」，轉滿 3 圈"},{"x":-178.8,"y":23.1,"text":"接近新航向，提前回舵"},{"x":-187.3,"y":35.4,"text":"喊「90 度到」"}],"segs":[{"mode":"fwd","v":9,"p":[[-130,20.5,270],[-133.7,20.5,270],[-137.5,20.5,270],[-141.2,20.5,270],[-145,20.5,270],[-148.7,20.5,270],[-152.5,20.5,270],[-156.2,20.5,270],[-160,20.5,270]]},{"mode":"fwd","v":6,"p":[[-160,20.5,270],[-160.5,20.5,270],[-161.1,20.5,270],[-161.6,20.5,270],[-162.2,20.5,270],[-162.7,20.5,270],[-163.2,20.5,270],[-163.8,20.5,271],[-164.3,20.5,271],[-164.9,20.5,271],[-165.4,20.5,271],[-165.9,20.5,272],[-166.5,20.5,272],[-167,20.5,273],[-167.6,20.5,274],[-168.1,20.6,274],[-168.6,20.6,275],[-169.2,20.6,276],[-169.7,20.7,277],[-170.2,20.7,278],[-170.8,20.8,279],[-171.3,20.8,280],[-171.8,20.9,281],[-172.4,21,283],[-172.9,21.1,284],[-173.4,21.2,285],[-173.9,21.3,287],[-174.4,21.4,288],[-175,21.5,290],[-175.5,21.7,292],[-176,21.8,293],[-176.4,22,295],[-176.9,22.2,296],[-177.4,22.4,298],[-177.9,22.6,300],[-178.4,22.8,302],[-178.8,23.1,303],[-179.3,23.3,305],[-179.7,23.6,307],[-180.1,23.9,309],[-180.5,24.1,310],[-181,24.4,312],[-181.4,24.7,314],[-181.7,25.1,316],[-182.1,25.4,317],[-182.5,25.7,319],[-182.9,26.1,321],[-183.3,26.6,323],[-183.7,27,325],[-184,27.4,327],[-184.3,27.9,329],[-184.7,28.3,331],[-185,28.8,333],[-185.3,29.3,335],[-185.5,29.7,337],[-185.8,30.2,339],[-186,30.7,341],[-186.2,31.2,343],[-186.4,31.8,345],[-186.6,32.3,347],[-186.8,32.8,349],[-186.9,33.3,350],[-187,33.9,352],[-187.1,34.4,353],[-187.2,34.9,355],[-187.3,35.4,356]]}]},{"id":5,"name":"90 度轉向（二）","src":"口訣","len":71,"rev":0,"doneText":"航向轉到位（±5°）、舵回正","done":{"x":-172.4,"y":98.7,"h":86},"cps":[{"x":-187.3,"y":61.4,"text":"喊「右 90 度」"},{"x":-187.3,"y":71.4,"text":"喊「右滿舵」，轉滿 3 圈"},{"x":-184.7,"y":90.2,"text":"接近新航向，提前回舵"},{"x":-172.4,"y":98.7,"text":"喊「90 度到」"}],"segs":[{"mode":"fwd","v":9,"p":[[-187.3,35.4,0],[-187.3,39.9,0],[-187.3,44.4,0],[-187.3,48.9,0],[-187.3,53.4,0],[-187.3,57.9,0],[-187.3,62.4,0],[-187.3,66.9,0],[-187.3,71.4,0]]},{"mode":"fwd","v":6,"p":[[-187.3,71.4,0],[-187.3,71.9,0],[-187.3,72.5,0],[-187.3,73,0],[-187.3,73.5,0],[-187.3,74.1,0],[-187.3,74.6,0],[-187.3,75.2,1],[-187.3,75.7,1],[-187.3,76.2,1],[-187.3,76.8,1],[-187.3,77.3,2],[-187.3,77.9,2],[-187.3,78.4,3],[-187.2,78.9,4],[-187.2,79.5,4],[-187.2,80,5],[-187.2,80.6,6],[-187.1,81.1,7],[-187.1,81.6,8],[-187,82.2,9],[-187,82.7,10],[-186.9,83.2,11],[-186.8,83.7,13],[-186.7,84.3,14],[-186.6,84.8,15],[-186.5,85.3,17],[-186.4,85.8,18],[-186.3,86.3,20],[-186.1,86.8,22],[-186,87.3,23],[-185.8,87.8,25],[-185.6,88.3,26],[-185.4,88.8,28],[-185.2,89.3,30],[-185,89.7,32],[-184.7,90.2,33],[-184.5,90.6,35],[-184.2,91.1,37],[-183.9,91.5,39],[-183.7,91.9,40],[-183.4,92.3,42],[-183.1,92.7,44],[-182.7,93.1,46],[-182.4,93.5,47],[-182.1,93.9,49],[-181.7,94.3,51],[-181.2,94.7,53],[-180.8,95,55],[-180.4,95.4,57],[-179.9,95.7,59],[-179.5,96.1,61],[-179,96.4,63],[-178.5,96.6,65],[-178,96.9,67],[-177.6,97.2,69],[-177.1,97.4,71],[-176.5,97.6,73],[-176,97.8,75],[-175.5,98,77],[-175,98.1,79],[-174.5,98.3,80],[-173.9,98.4,82],[-173.4,98.5,83],[-172.9,98.6,85],[-172.4,98.7,86]]}]},{"id":6,"name":"直線加速","src":"口訣","len":297,"rev":0,"doneText":"船身經過搜救球正橫","done":{"x":125,"y":98.7,"h":90},"cps":[{"x":-160.4,"y":98.7,"text":"喊「直線加速」"},{"x":-132.4,"y":98.7,"text":"船頭對準最高大樓，對準了才加速"},{"x":40,"y":98.7,"text":"加速並維持約 24 節"},{"x":125,"y":98.7,"text":"經過搜救球：考官說「科目完成」"}],"segs":[{"mode":"fwd","v":34,"p":[[-172.4,98.7,90],[-165,98.7,90],[-157.5,98.7,90],[-150.1,98.7,90],[-142.7,98.7,90],[-135.2,98.7,90],[-127.8,98.7,90],[-120.4,98.7,90],[-112.9,98.7,90],[-105.5,98.7,90],[-98.1,98.7,90],[-90.6,98.7,90],[-83.2,98.7,90],[-75.8,98.7,90],[-68.3,98.7,90],[-60.9,98.7,90],[-53.4,98.7,90],[-46,98.7,90],[-38.6,98.7,90],[-31.1,98.7,90],[-23.7,98.7,90],[-16.3,98.7,90],[-8.8,98.7,90],[-1.4,98.7,90],[6,98.7,90],[13.5,98.7,90],[20.9,98.7,90],[28.3,98.7,90],[35.8,98.7,90],[43.2,98.7,90],[50.6,98.7,90],[58.1,98.7,90],[65.5,98.7,90],[73,98.7,90],[80.4,98.7,90],[87.8,98.7,90],[95.3,98.7,90],[102.7,98.7,90],[110.1,98.7,90],[117.6,98.7,90],[125,98.7,90]]}]},{"id":7,"name":"人員收救","src":"口訣","len":103,"rev":0,"doneText":"竿子碰到球（船停、空檔）","done":{"x":123.2,"y":134.4,"h":270},"cps":[{"x":137,"y":98.7,"text":"自己記得減速，回 18 節"},{"x":165.4,"y":116.5,"text":"18 節左迴轉"},{"x":147.5,"y":134.4,"text":"喊「人員收救」"},{"x":138.2,"y":134.4,"text":"頂流慢速接近，球放右舷"},{"x":127.2,"y":134.4,"text":"球到右舷中段：倒車煞停、空檔"},{"x":125,"y":136.7,"text":"右舷船尾人員用 1.5 m 竿子碰球"}],"segs":[{"mode":"fwd","v":20,"p":[[125,98.7,90],[129.5,98.7,90],[134,98.7,90],[138.5,98.7,90],[143,98.7,90],[147.5,98.7,90]]},{"mode":"fwd","v":18,"p":[[147.5,98.7,90],[149.1,98.7,85],[150.6,99,80],[152.1,99.3,75],[153.6,99.8,70],[155,100.4,65],[156.4,101.1,60],[157.7,101.9,55],[159,102.9,50],[160.1,103.9,45],[161.2,105.1,40],[162.1,106.3,35],[163,107.6,30],[163.7,109,25],[164.3,110.4,20],[164.7,111.9,15],[165.1,113.4,10],[165.3,115,5],[165.4,116.5,0],[165.3,118.1,355],[165.1,119.6,350],[164.7,121.2,345],[164.3,122.6,340],[163.7,124.1,335],[163,125.5,330],[162.1,126.8,325],[161.2,128,320],[160.1,129.2,315],[159,130.2,310],[157.7,131.2,305],[156.4,132,300],[155,132.7,295],[153.6,133.3,290],[152.1,133.8,285],[150.6,134.1,280],[149.1,134.3,275],[147.5,134.4,270]]},{"mode":"fwd","v":7,"p":[[147.5,134.4,270],[142.6,134.4,270],[137.8,134.4,270],[132.9,134.4,270],[128,134.4,270],[123.2,134.4,270]]}]},{"id":8,"name":"靠岸","src":"口訣","len":205,"rev":12,"doneText":"靠妥、空檔、舵回正","done":{"x":40,"y":1.4,"h":270},"cps":[{"x":129.2,"y":134.4,"text":"科目完成後，倒退到搜救球後方待命"},{"x":135,"y":132.9,"text":"自己控船、頂流保持位置；考官說「科目靠岸」才開始靠岸"},{"x":54.4,"y":19.4,"text":"45 度進岸，對準碼頭黃色柱子（左邊第二根）"},{"x":47.7,"y":12.7,"text":"船頭距碼頭 10 公尺：D 檔（減速）"},{"x":41.7,"y":6.7,"text":"3–5 公尺：離岸舵（右）"},{"x":40.8,"y":4,"text":"船頭轉動時：空檔 → 向岸舵（左）→ R 檔煞停 → 空檔"},{"x":40,"y":1.4,"text":"停好後回正舵"}],"segs":[{"mode":"rev","v":3,"p":[[123.2,134.4,277],[124.6,134.2,277],[126.1,134,277],[127.6,133.8,277],[129.1,133.6,277],[130.6,133.4,277],[132,133.3,277],[133.5,133.1,277],[135,132.9,277]]},{"mode":"hold","v":3.2,"p":[[135,132.9,270],[135,132.9,270]]},{"mode":"fwd","v":16,"p":[[135,132.9,194],[134.2,129.6,194],[133.1,125.4,194],[131.8,120.4,194],[130.3,114.7,194],[128.8,108.7,194],[127.1,102.4,194],[125.5,95.9,194],[123.8,89.5,194],[122.2,83.4,194],[120.7,77.6,194],[119.3,71.8,193],[118,65.7,192],[116.8,59.3,191],[115.5,52.8,191],[114.3,46.5,192],[112.9,40.4,193],[111.5,34.8,195],[110,29.8,199],[108.3,25.6,205],[106.5,22.3,216],[104.4,20.1,231],[102.1,18.8,249],[99.6,18.2,265],[97,18.3,277],[94.3,18.9,284],[91.6,19.7,288],[88.9,20.6,288],[86.3,21.4,286],[83.8,22.1,280],[81.5,22.3,273],[79.2,22.3,270],[76.8,22.3,270],[74.5,22.3,270],[72.1,22.3,270],[69.9,22.3,270],[67.8,22.3,270],[65.8,22.3,270],[64.1,22.3,270],[62.6,22.3,270],[61.5,22.3,270]]},{"mode":"fwd","v":6,"p":[[61.5,22.3,270],[60.6,22.3,265],[59.7,22.2,260],[58.9,22,255],[58,21.7,250],[57.2,21.4,245],[56.5,21,240],[55.7,20.5,235],[55,20,230],[54.4,19.4,225]]},{"mode":"fwd","v":4,"p":[[54.4,19.4,225],[53.1,18.1,225],[51.8,16.8,225],[50.6,15.6,225],[49.3,14.3,225],[48,13,225],[46.7,11.7,225],[45.5,10.5,225],[44.2,9.2,225],[42.9,7.9,225],[41.7,6.7,225]]},{"mode":"blend","p":[[41.7,6.7,225],[41.6,6.6,226],[41.6,6.4,227],[41.5,6.2,229],[41.4,5.8,232],[41.3,5.4,235],[41.1,5,239],[41,4.5,243],[40.8,4,248],[40.7,3.5,252],[40.5,3.1,256],[40.4,2.6,260],[40.3,2.2,263],[40.2,1.9,266],[40.1,1.6,268],[40,1.5,269],[40,1.4,270]]}]},{"id":9,"name":"結束","src":"草稿","len":0,"rev":0,"doneText":"報告結束","done":{"x":40,"y":1.4,"h":270},"cps":[{"x":40,"y":1.4,"text":"空檔"},{"x":40,"y":1.4,"text":"繫纜"},{"x":40,"y":1.4,"text":"熄火、報告結束"}],"segs":[{"mode":"hold","p":[[40,1.4,270],[40,1.4,270]]}]}],"obj":{"pole":[35,0],"berthC":[40,1.4],"berth":{"x":40,"y":1.4,"h":270},"revY":13.1,"laneY":22.3,"back":[110,13.1],"M":[125,136.7],"uC":[147.5,116.5],"uR":17.8,"waitP":[135,132.9],"buoys":[{"p":[30,28],"red":false},{"p":[-30,28],"red":true},{"p":[-90,28],"red":false}],"dock":{"x0":17,"x1":45.5,"width":3},"E1":[50.7,13.1],"revEnd":[110,13.1],"accelY":98.7,"refPosts":[[35.2,-3.4],[31.6,-3.4],[28,-3.4],[24.4,-3.4],[20.8,-3.4],[17.2,-3.4]],"aimPost":[31.6,-3.4],"bankNearY":-22,"bankFarY":195,"gangwayX":19.5,"frames":[{"x":22.5,"kind":"cube"},{"x":28.5,"kind":"house"}]}}}};
+  const BOATS=DATA.boats;
+  const cache={};
   function buildRoute(tide,boat){
-    const m=tide==='ebb'?1:-1;
-    const P=(x,y)=>[m*x,y];
-    const H=h=>norm(m===1?h:360-h);
-    const {L,B}=boat, L2=L/2;
-    const turnR=m===1?'右':'左', awayDir=m===1?'左':'右', shoreDir=m===1?'左':'右', offDir=m===1?'右':'左';
-    const items=[];
-    const pose=(p,h)=>({x:p[0],y:p[1],h:norm(h)});
-    const item=(id,name,src)=>{const it={id,name,src,segs:[],cps:[],done:null,doneText:''};items.push(it);return it;};
-    const seg=(it,mode,poses,v)=>it.segs.push({mode,poses,v});
-    const cp=(it,p,text)=>it.cps.push({x:p[0],y:p[1],text});
-
-    /* 泊位在 S 型第 1 顆浮球後方（使用者確認） */
-    const pole=P(35,0);
-    const berthC=P(40,0.3+B/2), hB=H(270), berth=pose(berthC,hB);
-
-    const i0=item(0,'開始','草稿');
-    seg(i0,'hold',[berth,berth]);
-    cp(i0,berthC,'穿救生衣、開船前檢查');
-    cp(i0,berthC,'空檔發動');
-    cp(i0,berthC,'報告開始');
-    i0.done=berth; i0.doneText='報告完成、解纜後';
-
-    const i1=item(1,'離岸','口訣');
-    const bowP=add(berthC,mul(fv(hB),L2));
-    const pv=[];for(let k=0;k<=12;k++){const h=hB-m*45*k/12;pv.push(pose(sub(bowP,mul(fv(h),L2)),h));}
-    seg(i1,'pivot',pv);
-    const h45=H(225), c1=[pv[12].x,pv[12].y], c2=add(c1,mul(fv(h45),-10));
-    seg(i1,'rev',posesFromPath(line(c1,c2,10),'rev'),7);
-    const stern=sub(c2,mul(fv(h45),L2)), P0=add(stern,mul(fv(h45),0.2*L));
-    const rt=[];for(let k=0;k<=12;k++){const t=k/12,h=h45+m*45*t,Pp=add(P0,[m*3*t,0.6*t]);rt.push(pose(add(Pp,mul(fv(h),0.3*L)),h));}
-    seg(i1,'rev',rt,5);
-    const E1=rt[12], revY=E1.y;
-    cp(i1,bowP,'向岸舵（'+shoreDir+'）、進檔不加油（水流大可加一點油）');
-    cp(i1,c1,'尾開 45 度');
-    cp(i1,c1,'空檔、回正舵，說「叭叭叭」');
-    cp(i1,add(c1,mul(fv(h45),-3)),'倒車加油 1800 rpm');
-    cp(i1,c2,'倒退約 10 公尺 → 向岸舵（'+shoreDir+'）');
-    cp(i1,[E1.x,E1.y],'快跟碼頭平行 → 回正舵');
-    cp(i1,[E1.x,E1.y],'對準最高大樓');
-    i1.done=E1; i1.doneText='船身與碼頭平行、船尾對準最高大樓';
-
-    const i2=item(2,'直線倒車','口訣');
-    /* 直線倒車：沿航道倒退，末段倒退到浮球列高度的後退點（同示意圖） */
-    const bx=110, revEnd=P(bx-40,revY), back=P(bx,28);
-    seg(i2,'rev',posesFromPath(line([E1.x,E1.y],revEnd,16),'rev'),6);
-    seg(i2,'rev',posesFromPath(catmull([revEnd,P(bx-28,revY+1.5),P(bx-18,21.5),P(bx-8,27.3),back],8),'rev'),4);
-    cp(i2,[E1.x+m*4,revY],'對齊最高大樓（回頭看船尾）');
-    cp(i2,[(E1.x+revEnd[0])/2+m*4,revY],'偏了就修：打舵方向＝船尾轉向');
-    cp(i2,back,'倒退到後退點（浮球列高度），空檔');
-    i2.done=pose(back,hB); i2.doneText='到達後退點';
-
-    const i3=item(3,'S 型','草稿');
-    /* S 型左進：直線後退後往外側靠，第 1 顆球在左舷 → 第 2 顆右舷 → 第 3 顆左舷 */
-    /* S 型：第 1 顆從碼頭側通過（示意圖第一個弧在右球下方）。漲潮右靠時＝船往右靠、球在左舷（左進） */
-    const sideIn=m===1?'左':'右', b1=m===1?'右':'左', b2=m===1?'左':'右';
-    const sPts=[[bx,28],[bx-20,27],[62,24.5],[44,23.2],[30,23],[15,30],[0,37],[-15,30],[-30,23],[-45,24],[-52,24]].map(p=>P(p[0],p[1]));
-    seg(i3,'fwd',posesFromPath(catmull(sPts,10),'fwd'),10);
-    cp(i3,P(bx-30,26),'直線後退後，船往'+sideIn+'（碼頭側）靠');
-    cp(i3,P(30,23),'第 1 顆：球在'+b1+'舷'+(m===1?'':'（左進）')+'，提早轉舵');
-    cp(i3,P(0,37),'第 2 顆：球在'+b2+'舷（船走外側），過球就回舵');
-    cp(i3,P(-30,23),'第 3 顆：球在'+b1+'舷，頂流往前出');
-    i3.done=pose(P(-52,24),hB); i3.doneText='通過第 3 顆浮球';
-
-    const i4=item(4,'90 度轉向（一）','口訣');
-    seg(i4,'fwd',posesFromPath(line(P(-52,24),P(-62,24),4),'fwd'),9);
-    const a4=arcTurn(P(-62,33),9,H(270),m*90); seg(i4,'fwd',a4,6);
-    cp(i4,P(-55,24),'喊「'+turnR+' 90 度」');
-    cp(i4,P(-62,24),'喊「'+turnR+'滿舵」，轉滿 3 圈');
-    cp(i4,[a4[a4.length-5].x,a4[a4.length-5].y],'接近新航向，提前回舵');
-    cp(i4,[a4[a4.length-1].x,a4[a4.length-1].y],'喊「90 度到」');
-    i4.done=a4[a4.length-1]; i4.doneText='航向轉到位（±5°）、舵回正';
-
-    const i5=item(5,'90 度轉向（二）','口訣');
-    seg(i5,'fwd',posesFromPath(line(P(-71,33),P(-71,46),6),'fwd'),9);
-    const a5=arcTurn(P(-62,46),9,H(0),m*90); seg(i5,'fwd',a5,6);
-    cp(i5,P(-71,40),'喊「'+turnR+' 90 度」');
-    cp(i5,P(-71,46),'喊「'+turnR+'滿舵」，轉滿 3 圈');
-    cp(i5,[a5[a5.length-5].x,a5[a5.length-5].y],'接近新航向，提前回舵');
-    cp(i5,[a5[a5.length-1].x,a5[a5.length-1].y],'喊「90 度到」');
-    i5.done=a5[a5.length-1]; i5.doneText='航向轉到位（±5°）、舵回正';
-
-    const i6=item(6,'直線加速','口訣');
-    const AY=55, a6e=P(195,AY);
-    seg(i6,'fwd',posesFromPath(line(P(-62,AY),a6e,40),'fwd'),34);
-    cp(i6,P(-50,AY),'喊「直線加速」');
-    cp(i6,P(-25,AY),'船頭對準最高大樓');
-    cp(i6,P(60,AY),'加速並維持約 '+boat.vAccel+' 節');
-    cp(i6,a6e,'經過搜救球：考官說「科目完成」');
-    i6.done=pose(a6e,H(90)); i6.doneText='船身經過搜救球正橫';
-
-    const i7=item(7,'人員收救','口訣');
-    seg(i7,'fwd',posesFromPath(line(a6e,P(245,AY),10),'fwd'),20);
-    const ut=arcTurn(P(245,AY+30),30,H(90),-m*180); seg(i7,'fwd',ut,18);
-    const M=P(195,AY+30), hA=H(240);
-    const stopC=sub(add(M,mul(fv(hA),L/3)),mul(sv(hA),B/2+1));
-    const Uend=[ut[ut.length-1].x,ut[ut.length-1].y];
-    const Q=sub(stopC,mul(fv(hA),15));
-    seg(i7,'fwd',posesFromPath(catmull([Uend,add(Uend,mul(fv(H(270)),8)),Q,stopC],10),'fwd'),7);
-    cp(i7,P(207,AY),'自己記得減速，回 18 節');
-    cp(i7,P(275,AY+30),'18 節'+awayDir+'迴轉');
-    cp(i7,Uend,'喊「人員收救」');
-    cp(i7,Q,'頂流慢速接近，球放右舷');
-    cp(i7,sub(stopC,mul(fv(hA),4)),'球到右舷中段：倒車煞停、空檔');
-    cp(i7,M,'右舷船尾人員用 1.5 m 竿子碰球');
-    i7.done=pose(stopC,hA); i7.doneText='竿子碰到球（船停、空檔）';
-
-    const i8=item(8,'靠岸','口訣');
-    const hD=H(225), bowA=sub(pole,mul(fv(hD),5.66)), cA=sub(bowA,mul(fv(hD),L2)), lS=sub(cA,mul(fv(hD),18));
-    const dhD=-m*45, rr=10, sgn=dhD>0?-1:1, h0=H(270);
-    const cc=sub(lS,mul(sv(hD),sgn*rr)), aStart=add(cc,mul(sv(h0),sgn*rr)), laneY=aStart[1];
-    /* 科目完成後：倒退到搜救球後方（下流側）待命，自己控船頂流保持位置，等考官說「科目靠岸」 */
-    const Wt=sub(sub(M,mul(fv(hA),10)),mul(sv(hA),B/2+1));
-    seg(i8,'rev',posesFromPath(line(stopC,Wt,8),'rev'),3);
-    seg(i8,'hold',[pose(Wt,hA),pose(Wt,hA)],3.2);
-    seg(i8,'fwd',posesFromPath(catmull([Wt,P(172,72),P(140,47),P(m*aStart[0]+45,laneY),P(m*aStart[0]+20,laneY),aStart],10),'fwd'),16);
-    seg(i8,'fwd',arcTurn(cc,rr,h0,dhD),6);
-    seg(i8,'fwd',posesFromPath(line(lS,cA,10),'fwd'),4);
-    const bl=[];for(let k=0;k<=16;k++){const t=k/16,e=t*t*(3-2*t);bl.push({x:cA[0]+(berthC[0]-cA[0])*e,y:cA[1]+(berthC[1]-cA[1])*e,h:norm(hD+(hB-hD)*e)});}
-    seg(i8,'blend',bl);
-    const bow10=sub(pole,mul(fv(hD),14.14)), c10=sub(bow10,mul(fv(hD),L2));
-    cp(i8,add(stopC,mul(fv(hA),-6)),'科目完成後，倒退到搜救球後方待命');
-    cp(i8,Wt,'自己控船、頂流保持位置；考官說「科目靠岸」才開始靠岸');
-    cp(i8,lS,'45 度進岸，對準目標桿子');
-    cp(i8,c10,'船頭距碼頭 10 公尺：D 檔（減速）');
-    cp(i8,cA,'3–5 公尺：離岸舵（'+offDir+'）');
-    cp(i8,[bl[8].x,bl[8].y],'船頭轉動時：空檔 → 向岸舵（'+shoreDir+'）→ R 檔煞停 → 空檔');
-    cp(i8,berthC,'停好後回正舵');
-    i8.done=berth; i8.doneText='靠妥、空檔、舵回正';
-
-    const i9=item(9,'結束','草稿');
-    seg(i9,'hold',[berth,berth]);
-    cp(i9,berthC,'空檔');
-    cp(i9,berthC,'繫纜');
-    cp(i9,berthC,'熄火、報告結束');
-    i9.done=berth; i9.doneText='報告結束';
-
-    items.forEach(it=>{
-      let len=0,rev=0;
-      it.segs.forEach(s=>{for(let i=1;i<s.poses.length;i++){const d=dist(s.poses[i],s.poses[i-1]);len+=d;if(s.mode==='rev')rev+=d;}});
-      it.len=len; it.rev=rev;
-    });
-
-    return {items,m,turnR,awayDir,shoreDir,offDir,obj:{
-      pole,berth,berthC,revY,laneY,back,M,uC:P(245,AY+30),
-      buoys:[{p:P(30,30),red:false},{p:P(0,30),red:true},{p:P(-30,30),red:false}],
-      dock:{x0:Math.min(m*-90,m*60),x1:Math.max(m*-90,m*60)},
-      E1:[E1.x,E1.y],revEnd,accelY:AY,waitP:Wt
-    }};
+    const key=boat.key+'_'+tide;
+    if(cache[key])return cache[key];
+    const r=DATA.routes[key];
+    const items=r.items.map(it=>Object.assign({},it,{segs:it.segs.map(sg=>({mode:sg.mode,v:sg.v,poses:sg.p.map(q=>({x:q[0],y:q[1],h:q[2]}))}))}));
+    const i4=items[4], i6=items[6];
+    const obj=Object.assign({},r.obj,{turnAt:[i4.done.x,i4.done.y],accelStartX:i6.segs[0].poses[0].x});
+    return cache[key]={items,m:r.m,turnR:r.turnR,awayDir:r.awayDir,shoreDir:r.shoreDir,offDir:r.offDir,obj};
   }
-
   root.SimGeo={BOATS,buildRoute,norm,fv,sv,dist};
 })(typeof window!=='undefined'?window:globalThis);
 </script>
@@ -900,11 +731,11 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
   'use strict';
   const G=window.SimGeo;
   const VIEWS={
-    full:{x0:-112,x1:302,y0:-14,y1:152},
-    dock:{x0:-125,x1:125,y0:-12,y1:62},
-    mini:{x0:-95,x1:290,y0:-10,y1:125},
-    minidock:{x0:-125,x1:-20,y0:-6,y1:45},
-    minimob:{x0:150,x1:240,y0:62,y1:100}
+    full:{x0:-252,x1:252,y0:-28,y1:180},
+    dock:{x0:-135,x1:135,y0:-26,y1:62},
+    mini:{x0:-250,x1:250,y0:-24,y1:160},
+    minidock:{x0:-120,x1:-8,y0:-10,y1:42},
+    minimob:{x0:-170,x1:-90,y0:130,y1:175}
   };
   const st={orient:'north',view:'full',tide:'flood',boat:'strategy',sel:'all',dims:false,playing:false,speed:2,t:0};
   let route=G.buildRoute(st.tide,G.BOATS[st.boat]);
@@ -945,24 +776,26 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
     svg.setAttribute('preserveAspectRatio','xMidYMid meet');
     out.push(`<defs><marker id="ah-${o.id}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path class="m-arrow" d="M0 0L10 5L0 10z"/></marker></defs>`);
     out.push(`<rect class="m-water" x="0" y="0" width="${f2(W)}" height="${f2(Hh)}"/>`);
-    const X0=v.x0-120, X1=v.x1+120;
+    const X0=v.x0-400, X1=v.x1+400, NB=ob.bankNearY, FB=ob.bankFarY;
     if(!o.mini){
-      for(let x=Math.ceil(v.x0/10)*10;x<=v.x1;x+=10){const maj=x%50===0;out.push(`<path class="m-grid${maj?' major':''}" d="M${P(x,-4.5)}L${P(x,146)}" stroke-width="${f2(k*(maj?1.1:0.7))}"/>`);}
-      for(let y=0;y<=146;y+=10){const maj=y%50===0;out.push(`<path class="m-grid${maj?' major':''}" d="M${P(X0,y)}L${P(X1,y)}" stroke-width="${f2(k*(maj?1.1:0.7))}"/>`);}
+      for(let x=Math.ceil((v.x0-200)/10)*10;x<=v.x1+200;x+=10){const maj=x%50===0;out.push(`<path class="m-grid${maj?' major':''}" d="M${P(x,NB)}L${P(x,FB)}" stroke-width="${f2(k*(maj?1.1:0.7))}"/>`);}
+      for(let y=Math.ceil(NB/10)*10;y<=FB;y+=10){const maj=y%50===0;out.push(`<path class="m-grid${maj?' major':''}" d="M${P(X0,y)}L${P(X1,y)}" stroke-width="${f2(k*(maj?1.1:0.7))}"/>`);}
     }
-    // 兩岸
-    out.push(`<path class="m-land" d="${rectPath(X0,-400,X1,-4.5)}"/>`);
-    out.push(`<path class="m-landline" d="M${P(X0,-4.5)}L${P(X1,-4.5)}" stroke-width="${f2(k*1.4)}"/>`);
-    out.push(`<path class="m-land" d="${rectPath(X0,146,X1,500)}"/>`);
-    out.push(`<path class="m-landline" d="M${P(X0,146)}L${P(X1,146)}" stroke-width="${f2(k*1.4)}"/>`);
+    // 兩岸（北岸護岸在碼頭後方，中間隔著水，白色引橋接過去）
+    out.push(`<path class="m-land" d="${rectPath(X0,-900,X1,NB)}"/>`);
+    out.push(`<path class="m-landline" d="M${P(X0,NB)}L${P(X1,NB)}" stroke-width="${f2(k*1.4)}"/>`);
+    out.push(`<path class="m-land" d="${rectPath(X0,FB,X1,900)}"/>`);
+    out.push(`<path class="m-landline" d="M${P(X0,FB)}L${P(X1,FB)}" stroke-width="${f2(k*1.4)}"/>`);
     // 水流箭頭（左靠＝退潮，往 +x 下游）
     const cl=o.mini?6.4*k:9*k;
-    for(let x=Math.ceil(v.x0/40)*40+20;x<v.x1;x+=40){for(const y of [42,82,118,138]){if(y>v.y1-4||y<v.y0+4)continue;
+    for(let x=Math.ceil((v.x0-160)/40)*40+20;x<v.x1+160;x+=40){for(const y of [48,72,96,148,166]){
       const a=[x-m*cl,y],e=[x+m*cl,y],h1=[x+m*cl*0.55,y+cl*0.35],h2=[x+m*cl*0.55,y-cl*0.35];
       out.push(`<path class="m-cur" d="M${P(a[0],a[1])}L${P(e[0],e[1])}M${P(h1[0],h1[1])}L${P(e[0],e[1])}L${P(h2[0],h2[1])}" stroke-width="${f2(k*1.5)}"/>`);}}
     // 碼頭
-    out.push(`<path class="m-dock" d="${rectPath(ob.dock.x0,-3,ob.dock.x1,0)}"/>`);
-    for(let x=ob.dock.x0+5;x<=ob.dock.x1;x+=15)out.push(`<path class="m-pile" d="${rectPath(x-0.7,-3.1,x+0.7,-1.7)}"/>`);
+    const DW=ob.dock.width||3;
+    out.push(`<path class="m-dock" d="${rectPath(ob.dock.x0,-DW,ob.dock.x1,0)}"/>`);
+    if(ob.gangwayX!=null)out.push(`<path class="m-dimline" d="M${P(ob.gangwayX,-DW)}L${P(ob.gangwayX,NB)}" stroke-width="${f2(Math.max(1.2,k*3))}"/>`);
+    (ob.refPosts||[]).forEach(rp=>{const q=pt(rp[0],rp[1]);out.push(`<circle class="m-pile" cx="${f2(q[0])}" cy="${f2(q[1])}" r="${f2(Math.max(0.45,k*1.6))}"/>`);});
     for(let x=ob.dock.x0+2;x<=ob.dock.x1;x+=6){const q=pt(x,-0.5);out.push(`<circle class="m-bollard" cx="${f2(q[0])}" cy="${f2(q[1])}" r="0.35"/>`);}
     out.push(`<path class="m-pole" d="${rectPath(ob.pole[0]-0.6,-0.6,ob.pole[0]+0.6,0.6)}"/>`);
     const bx0=Math.min(ob.E1[0],ob.revEnd[0]), bx1=Math.max(ob.E1[0],ob.revEnd[0]);
@@ -1011,29 +844,31 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
     if(!o.mini){
       const Ts=(sx,sy,txt,cls,anchor,size)=>out.push(`<text class="m-lbl ${cls||''}" x="${f2(sx)}" y="${f2(sy)}" font-size="${f2(size||fs)}" stroke-width="${f2((size||fs)*0.32)}" text-anchor="${anchor||'middle'}">${esc(txt)}</text>`);
       const T=(x,y,txt,cls,anchor)=>{const q=pt(x,y);Ts(q[0],q[1],txt,cls,anchor);};
-      T(m*45,v.y0+0.3*fs,'北岸・美堤碼頭（考試碼頭）','land');
-      T(ob.pole[0],v.y0+0.65*fs,'目標桿子','land muted');
+      const dockMid=(ob.dock.x0+ob.dock.x1)/2, bys=ob.buoys.map(bb=>bb.p[1]), bxs=ob.buoys.map(bb=>bb.p[0]);
+      T(dockMid,NB-6,'北岸・美堤碼頭（考試碼頭）','land');
+      T(dockMid,(NB-DW)/2,'浮動碼頭（白色引橋接岸）','muted');
+      T(ob.pole[0],-DW-2,'黃色參考柱','muted');
       T(ob.berthC[0]-m*(boat.L/2+2),0.6,'泊位','',A('end'));
       T(ob.back[0]+m*4,ob.back[1]-1.5,'後退點','',A('start'));
-      T(m*20,ob.revY-7.5,'倒車航道（容許 ±2 m）','muted');
-      T(0,47,'S 型浮球 ×3','muted');
+      T((ob.E1[0]+ob.back[0])/2,ob.revY+5.5,'直線倒車航道','muted');
+      T(bxs.reduce((a,c)=>a+c,0)/bxs.length,Math.max(...bys)+9,'S 型浮球 ×3（間距 '+Math.abs(bxs[1]-bxs[0]).toFixed(0)+' m）','muted');
       T(ob.M[0]+m*5,ob.M[1]+3,'搜救球','',A('start'));
-      T(m*70,59,'直線加速 → 戰略 26 kn・168 24 kn','route');
-      T(ob.uC[0],ob.uC[1]-1.5,'18 節迴轉','route');
+      T((ob.accelStartX+ob.M[0])/2,ob.accelY-4,'直線加速 → 戰略、168 都 '+G.BOATS.s168.vAccel+' 節','route');
+      T(ob.uC[0],ob.uC[1]+ob.uR+4,'過球約 3 個船身・18 節 U 型迴轉','route');
+      T(ob.M[0]+m*5,(ob.accelY+ob.M[1])/2,'對齊後退點再過 2 個船身','muted',A('start'));
       if(ob.waitP)T(ob.waitP[0]+m*9,ob.waitP[1]-9,'待命區（等「科目靠岸」）','route',A('start'));
-      T(m*-78,40,'90° 轉向 ×2','route',A('end'));
-      T(m*60,ob.laneY+3,'靠岸回航','muted');
-      T(0,149,'南岸（濱江街側）','land muted');
+      T(ob.turnAt[0]-m*12,ob.turnAt[1],'90° 轉向 ×2','route',A('end'));
+      T(0,FB+5,'南岸（濱江街側）','land muted');
       // 上下游地標：+x＝下游，螢幕上的左右依方位而定
-      const ds=north?-1:1, midY=pt(0,34)[1];
+      const ds=north?-1:1, midY=pt(0,(ob.revY+ob.accelY)/2)[1];
       const dnX=ds>0?W-3*k*3:3*k*3, upX=ds>0?3*k*3:W-3*k*3;
       Ts(dnX,midY,ds>0?'下游：最高大樓、大直橋、圓山大飯店 →':'← 下游：最高大樓、大直橋、圓山大飯店','',ds>0?'end':'start');
       Ts(dnX,midY+fs*1.15,'直線倒車、直線加速都對準最高大樓','muted',ds>0?'end':'start',fs*0.85);
       Ts(upX,midY,ds>0?'← 上游：麥帥橋、內湖':'上游：麥帥橋、內湖 →','',ds>0?'start':'end');
       const flowR=m*ds>0;
-      T(0,125,(flowR?'水流 →':'← 水流')+'（'+(m===1?'退潮・左靠':'漲潮・右靠')+'，頂流操作）','muted');
+      T(0,158,(flowR?'水流 →':'← 水流')+'（'+(m===1?'退潮・左靠':'漲潮・右靠')+'，頂流操作）','muted');
       if(!north){
-        const axY=Math.min(v.y1,146)-1-0.78*fs;
+        const axY=Math.min(v.y1,FB)-1-0.78*fs;
         for(let x=Math.ceil(v.x0/50)*50;x<=v.x1;x+=50){const q=pt(x,axY);out.push(`<text class="m-axis" x="${f2(q[0])}" y="${f2(q[1])}" font-size="${f2(fs*0.78)}" text-anchor="middle">${x}</text>`);}
       }
       // 比例尺與指北
@@ -1048,22 +883,21 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
       const D=(a,e,txt,anchor,dx,dy)=>{out.push(`<path class="m-dimline" d="M${P(a[0],a[1])}L${P(e[0],e[1])}" stroke-width="${f2(k*1.1)}" stroke-dasharray="${f2(k*3)} ${f2(k*2)}"/>`);
         if(!txt)return; const q=pt((a[0]+e[0])/2,(a[1]+e[1])/2);
         out.push(`<text class="m-lbl muted" x="${f2(q[0]+(dx||0)*(north?-1:1))}" y="${f2(q[1]+(dy||0)*(north?-1:1))}" font-size="${f2(fs*0.9)}" stroke-width="${f2(fs*0.3)}" text-anchor="${anchor?A(anchor):'middle'}">${esc(txt)}</text>`);};
-      D([0,41.5],[m*30,41.5],'30 m',null,0,fs);
-      D([m*-30,41.5],[0,41.5],'30 m',null,0,fs);
-      const rx=m*-86;
+      const sb=[...ob.buoys].sort((a,c)=>a.p[0]-c.p[0]), by=sb[0].p[1]-5;
+      for(let i=1;i<sb.length;i++)D([sb[i-1].p[0],by],[sb[i].p[0],by],Math.abs(sb[i].p[0]-sb[i-1].p[0]).toFixed(0)+' m',null,0,fs);
+      const rx=ob.back[0]-m*6, byr=sb[0].p[1];
       D([rx,0],[rx,ob.revY],'倒車航道 '+ob.revY.toFixed(1)+' m','start',m*3,0);
-      D([rx,ob.revY],[rx,30],'浮球列 30 m','start',m*3,0);
-      D([rx,30],[rx,ob.accelY],'加速航道 '+ob.accelY+' m','start',m*3,0);
-      D([ob.uC[0],ob.uC[1]],[ob.uC[0]+m*30,ob.uC[1]],'R 30 m',null,0,4*k);
-      D([ob.M[0],ob.accelY],[ob.M[0],ob.M[1]],'30 m','start',m*2,0);
-      D([m*-62,33],[m*-71,33],'R 9 m',null,0,4*k);
+      D([rx,ob.revY],[rx,byr],'浮球列 '+byr.toFixed(0)+' m','start',m*3,0);
+      D([rx,byr],[rx,ob.accelY],'加速航道 '+ob.accelY.toFixed(0)+' m','start',m*3,0);
+      D([ob.uC[0],ob.uC[1]],[ob.uC[0]+m*ob.uR,ob.uC[1]],'R '+ob.uR.toFixed(0)+' m',null,0,4*k);
+      D([ob.M[0],ob.accelY],[ob.M[0],ob.M[1]],(ob.M[1]-ob.accelY).toFixed(0)+' m','start',m*2,0);
     }
     // 船
     const boatG=(p,cls,id)=>{const q=pt(p.x,p.y);return `<g${id?` id="${id}"`:''}${cls?` class="${cls}"`:''} transform="translate(${f2(q[0])} ${f2(q[1])}) rotate(${f2(p.h+rot)})">${boatShape(boat.L,boat.B)}</g>`;};
     if(o.ghost)out.push(boatG(o.ghost,'m-ghost'));
     out.push(boatG(o.pose||ob.berth,'','boat-'+o.id));
     svg.innerHTML=out.join('');
-    svg._pt=pt; svg._rot=rot;
+    svg._pt=pt; svg._rot=rot; svg._base=[W,Hh];
   }
 
   // timeline
@@ -1103,16 +937,45 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
     it.segs.forEach(sg=>sg.poses.forEach(p=>{xs.push(p.x);ys.push(p.y);}));
     it.cps.forEach(c=>{xs.push(c.x);ys.push(c.y);});
     if([0,1,8,9].includes(id)){ys.push(-8);}
+    if(id===8){xs.push(route.obj.M[0]);}
     let x0=Math.min(...xs)-14,x1=Math.max(...xs)+14,y0=Math.min(...ys)-10,y1=Math.max(...ys)+14;
     if(x1-x0<70){const c=(x0+x1)/2;x0=c-35;x1=c+35;}
     if(y1-y0<40){const c=(y0+y1)/2;y0=c-20;y1=c+20;}
-    return {x0,x1,y0:Math.max(y0,-14),y1:Math.min(y1,152)};
+    return {x0,x1,y0:Math.max(y0,route.obj.bankNearY-6),y1:Math.min(y1,route.obj.bankFarY+4)};
+  }
+  /* 平面圖拖曳、縮放：只改 viewBox，不重畫 */
+  const cam={z:1,px:0,py:0};
+  function resetCam(){cam.z=1;cam.px=0;cam.py=0;applyCam();}
+  function applyCam(){
+    const b=mapEl._base; if(!b)return;
+    const w=b[0]/cam.z,h=b[1]/cam.z, lim=0.5+0.5*(1-1/cam.z);
+    cam.px=Math.max(-b[0]*lim,Math.min(b[0]*lim,cam.px)); cam.py=Math.max(-b[1]*lim,Math.min(b[1]*lim,cam.py));
+    mapEl.setAttribute('viewBox',`${f2((b[0]-w)/2+cam.px)} ${f2((b[1]-h)/2+cam.py)} ${f2(w)} ${f2(h)}`);
+  }
+  function upp(){const b=mapEl._base,r=mapEl.getBoundingClientRect();return Math.max(b[0]/cam.z/r.width,b[1]/cam.z/r.height);}
+  function zoomAt(cx,cy,f){
+    const b=mapEl._base; if(!b)return;
+    const nz=Math.max(1,Math.min(10,cam.z*f)); f=nz/cam.z; if(Math.abs(f-1)<1e-4)return;
+    const r=mapEl.getBoundingClientRect(), u=upp(), w=b[0]/cam.z, h=b[1]/cam.z;
+    const x0=(b[0]-w)/2+cam.px, y0=(b[1]-h)/2+cam.py;
+    const vx=x0+(cx-r.left-(r.width-w/u)/2)*u, vy=y0+(cy-r.top-(r.height-h/u)/2)*u;
+    const nx0=vx-(vx-x0)/f, ny0=vy-(vy-y0)/f;
+    cam.z=nz; cam.px=nx0-(b[0]-w/f)/2; cam.py=ny0-(b[1]-h/f)/2; applyCam();
+  }
+  /* 全場：依整條路線（含碼頭、浮球、搜救球、待命點）自動框住，四周留白，不會切到 */
+  function routeRect(R){
+    const xs=[],ys=[];
+    R.items.forEach(it=>{it.segs.forEach(sg=>sg.poses.forEach(p=>{xs.push(p.x);ys.push(p.y);}));it.cps.forEach(c=>{xs.push(c.x);ys.push(c.y);});});
+    const o=R.obj; [o.M,o.waitP,o.back,o.pole].forEach(q=>{if(q){xs.push(q[0]);ys.push(q[1]);}});
+    o.buoys.forEach(b=>{xs.push(b.p[0]);ys.push(b.p[1]);}); xs.push(o.dock.x0,o.dock.x1); ys.push(o.bankNearY);
+    return {x0:Math.min(...xs)-45,x1:Math.max(...xs)+45,y0:Math.min(...ys)-6,y1:Math.min(o.bankFarY+4,Math.max(...ys)+14)};
   }
   function renderMap(pose){
     const sel=st.sel;
     let p=pose, ghost=null;
     if(!p){ if(sel==='all'){p=route.obj.berth;} else {p=startPose(sel); const d=route.items[sel].done; if(d&&(d.x!==p.x||d.y!==p.y))ghost=d;} }
-    drawMap(mapEl,{id:'main',orient:st.orient,view:st.view,rect:(st.view==='item'&&sel!=='all')?itemRect(sel):null,route,boat:st.boat,sel,dims:st.dims,pose:p,ghost});
+    drawMap(mapEl,{id:'main',orient:st.orient,view:st.view,rect:(st.view==='item'&&sel!=='all')?itemRect(sel):st.view==='full'?routeRect(route):null,route,boat:st.boat,sel,dims:st.dims,pose:p,ghost});
+    applyCam();
   }
   function setBoatPose(p){
     const g=document.getElementById('boat-main'); if(!g)return;
@@ -1132,7 +995,7 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
       const tl=route.items.reduce((a,it)=>a+it.len,0), tr=route.items.reduce((a,it)=>a+it.rev,0);
       el.innerHTML=`<h3>整套考試路線</h3><p class="meta">${esc(G.BOATS[st.boat].name)}・${st.tide==='ebb'?'左靠・退潮：水流往下游（大直橋方向），船頭朝上游頂流':'右靠・漲潮：水流往上游，船頭朝下游（圓山大飯店方向）頂流'}</p>`+
         `<p>全程理想路線約 <b class="num">${tl.toFixed(0)} m</b>，其中倒車約 <b class="num">${tr.toFixed(0)} m</b>。點上方科目看該科的口訣檢查點；按「播放動線」可看船依序走完十個科目。</p>`+
-        `<p class="meta">菱形標記是考官說「科目完成」的位置。直線加速的「科目完成」在經過搜救球時，考生要自己記得減速回 18 節。</p>`;
+        `<p class="meta">菱形標記是考官說「科目完成」的位置。直線加速的「科目完成」在經過搜救球時，考生要自己記得減速回 18 節。平面圖可拖曳移動、縮放。</p>`;
       return;
     }
     const it=route.items[st.sel];
@@ -1144,16 +1007,17 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
   }
   function renderSummary(){
     const R=route, b=G.BOATS[st.boat], o=R.obj, L=n=>R.items[n].len.toFixed(0);
+    const sb=[...o.buoys].sort((x,y)=>x.p[0]-y.p[0]), gap=Math.abs(sb[1].p[0]-sb[0].p[0]).toFixed(0);
     const rows=[
       ['0','開始','泊位，船頭頂流、'+(st.tide==='ebb'?'左':'右')+'靠','—','穿救生衣、檢查、空檔發動','報告完成'],
-      ['1','離岸','泊位 → 倒車航道',L(1),'尾開 45°、倒退約 10 m、倒車 1800 rpm','與碼頭平行、對準最高大樓'],
-      ['2','直線倒車','順流倒退到後退點',L(2),'航道離碼頭約 '+o.revY.toFixed(1)+' m、容許 ±2 m','到達後退點'],
-      ['3','S 型','後退後往外側靠，左進（第 1 顆球在左舷），頂流前進',L(3),'浮球間距 30 m、離球約 7 m','通過第 3 顆浮球'],
-      ['4','90 度轉向（一）',R.turnR+'轉 90°',L(4),'迴轉半徑約 9 m','航向到位'],
-      ['5','90 度轉向（二）',R.turnR+'轉 90°',L(5),'兩彎之間約 13 m 直線','航向到位'],
-      ['6','直線加速','順流直線',L(6),b.name+' '+b.vAccel+' kn、航道離碼頭 '+o.accelY+' m','經過搜救球正橫'],
-      ['7','人員收救','自行減速、'+R.awayDir+'迴轉、頂流接近',L(7),'回 18 kn、迴轉半徑約 30 m、球放右舷','竿子碰到球'],
-      ['8','靠岸','搜救球後方待命 → 考官「科目靠岸」→ 回航、45° 進岸',L(8),'回航離碼頭約 '+o.laneY.toFixed(0)+' m；10 m D 檔；3–5 m 離岸舵','靠妥、空檔、舵正'],
+      ['1','離岸','泊位 → 倒車航道',L(1),'向岸舵打滿、進檔；尾開 45° 前纜收；空檔、喊「叭、叭、叭」三聲；R 檔 18 節位置（3000 rpm）退約 10 m；向岸舵打滿轉到平行','與碼頭平行'],
+      ['2','直線倒車','速度不動，直線倒退到後退點',L(2),'航道離碼頭約 '+o.revY.toFixed(1)+' m；喊「目標對準」後偏離 2.5 m 扣分；不用停','倒退過後退點'],
+      ['3','S 型','空檔 → D、油門直接 18 節，繞三顆浮球',L(3),'浮球間距 '+gap+' m、浮球列離碼頭 '+sb[0].p[1].toFixed(0)+' m','通過第 3 顆浮球'],
+      ['4','90 度轉向（一）',R.turnR+'滿舵轉 90°（18 節）',L(4),'迴轉形狀由船性模擬算出','航向到位'],
+      ['5','90 度轉向（二）',R.turnR+'滿舵轉 90°（18 節）',L(5),'兩彎之間一小段直線','航向到位'],
+      ['6','直線加速','對準最高大樓直線加速',L(6),b.name+' '+b.vAccel+' kn、航道離碼頭 '+o.accelY.toFixed(0)+' m','經過搜救球正橫'],
+      ['7','人員收救','回 18 節，過球約 3 個船身'+R.awayDir+'迴轉，出彎直接對準球',L(7),'U 型迴轉 180°、半徑約 '+o.uR.toFixed(0)+' m，出彎頂流直線接近；接近球時 D → N → R，球停在右舷後段；球不可在船底或船尾引擎旁（失敗）','竿子碰到球'],
+      ['8','靠岸','搜救球後方待命 → 考官「科目靠岸」→ 18 節回航、45° 進岸',L(8),'對準黃色參考柱'+(st.tide==='ebb'?'左':'右')+'邊第二根；約 1.5 個船身前 D 減速；3–5 m 離岸舵','靠妥、空檔、舵正'],
       ['9','結束','泊位','—','空檔、繫纜、熄火','報告結束']
     ];
     document.getElementById('summary').innerHTML='<thead><tr><th>科目</th><th>路線</th><th>長度 m</th><th>主要數值</th><th>「科目完成」時機</th></tr></thead><tbody>'+
@@ -1161,16 +1025,17 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
   }
   function renderAssume(){
     const o=route.obj;
+    const sb=[...o.buoys].sort((x,y)=>x.p[0]-y.p[0]);
     const items=[
-      '浮球間距 30 m、浮球列離碼頭 30 m：依示意圖比例推估。',
-      '離岸「10 公尺向岸舵」圖上解讀為倒退約 10 m 後打向岸舵，推得倒車航道離碼頭約 '+o.revY.toFixed(1)+' m。若是指船尾離碼頭 10 m，航道會更靠近碼頭。',
-      '後退點在浮球列高度（同示意圖），直線倒車末段倒退到這裡。',
-      '直線加速航道離碼頭 '+o.accelY+' m；搜救球在航道外側 30 m，船經過它的正橫時考官說「科目完成」。',
-      '人員收救科目完成後，船倒退到搜救球後方約 10 m（下流側）待命，自己頂流保持位置；考官說「科目靠岸」才開始靠岸。待命區位置為推估。',
-      '18 節迴轉往遠離碼頭那側，半徑約 30 m；河寬假設 150 m。',
-      '靠岸回航走浮球列與倒車航道之間，再 45° 對準目標桿子進岸。',
-      '碼頭為北岸美堤碼頭（Google 地圖 25.075395, 121.556556）。河道約 286°（下游，往大直橋、圓山大飯店）／106°（上游）。動線示意圖碼頭在下方時右邊就是下游，和示意圖「退潮水流往右、頂流左靠」一致。',
-      '預設為漲潮右靠（同最後 1 天實作）：船頭朝下游頂流，S 型往圓山大飯店方向，後退後船往右（碼頭側）靠，第 1 顆球在左舷。退潮左靠時整個場地鏡像，S 型往上游麥帥橋方向（使用者確認）。'
+      '路線、浮球、碼頭、搜救球位置直接取自模擬器（src/course/route.js 與 data/course.json），兩種船型、漲退潮各一份。',
+      'S 型浮球間距 '+Math.abs(sb[1].p[0]-sb[0].p[0]).toFixed(0)+' m、浮球列離碼頭 '+sb[0].p[1].toFixed(0)+' m：依示意圖比例與 18 節迴轉半徑推估。',
+      '浮動碼頭長約三艘船身，凸出在河中，與北岸護岸之間隔著水，靠白色鋼構引橋接岸；泊位在 S 型第 1 顆浮球後方（使用者確認）。',
+      '離岸「退後離岸 10 公尺」解讀為 45 度斜退約 10 m 後再打向岸舵，倒車航道離碼頭約 '+o.revY.toFixed(1)+' m。',
+      '搜救球跟直線倒車的後退點對齊，再往後退方向 2 個船身。直線加速航道離碼頭約 '+o.accelY.toFixed(0)+' m；搜救球在航道外側 '+(o.M[1]-o.accelY).toFixed(0)+' m，船經過它的正橫時考官說「科目完成」。',
+      '人員收救：過球約 3 個船身就迴轉，U 型迴轉 180°（半徑約 18–20 m）出彎就在順流的接近線上。搜救球固定不動、船會跟著水流漂，所以接近線順著水流，不斜切。搜救球在加速航道外 38 m。',
+      '人員收救完成後，船倒退到搜救球後方待命，自己頂流保持位置；考官說「科目靠岸」才 18 節回航。待命區位置為推估。',
+      '碼頭為北岸美堤碼頭（Google 地圖 25.075395, 121.556556）。河道約 286°（下游，往大直橋、圓山大飯店）／106°（上游），河寬假設約 '+(o.bankFarY).toFixed(0)+' m（從碼頭量起，推估）。',
+      '預設為漲潮右靠（同最後 1 天實作）：船頭朝下游頂流。退潮左靠時整個場地鏡像（使用者確認）。'
     ];
     document.getElementById('assume').innerHTML=items.map(t=>`<li>${esc(t)}</li>`).join('');
   }
@@ -1180,7 +1045,7 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
       const which=el.dataset.mini, t=parseFloat(el.dataset.t||'0');
       const sel=which==='all'?'all':parseInt(which,10);
       const pose=sel==='all'?r.obj.berth:(function(){const it=r.items[sel];const all=[];it.segs.forEach(s=>s.poses.forEach(p=>all.push(p)));return all[Math.round(t*(all.length-1))];})();
-      drawMap(el,{id:'mini'+idx,orient:'north',view:el.dataset.view||'mini',route:r,boat:'strategy',sel,dims:false,pose,mini:true,reach:sel===7});
+      drawMap(el,{id:'mini'+idx,orient:'north',view:el.dataset.view||'mini',rect:el.dataset.view?null:routeRect(r),route:r,boat:'strategy',sel,dims:false,pose,mini:true,reach:sel===7});
     });
   }
   function renderAll(pose){renderChips();renderPanel();renderMap(pose);}
@@ -1196,6 +1061,7 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
     if(key==='orient')st.orient=val;
     if(key==='dims')st.dims=val==='on';
     if(key==='tide'||key==='boat'){st[key]=val;route=G.buildRoute(st.tide,G.BOATS[st.boat]);buildTimeline();renderSummary();renderAssume();if(st.playing){st.t=0;}}
+    if(key!=='dims'){cam.z=1;cam.px=0;cam.py=0;}
     renderAll(st.playing?poseAt(st.t):null);
   }));
   document.getElementById('chips').addEventListener('click',e=>{
@@ -1203,8 +1069,33 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
     stop(); st.sel=b.dataset.sel==='all'?'all':parseInt(b.dataset.sel,10);
     if(st.sel==='all'){if(st.view==='item'){st.view='full';setPressed('view','full');}}
     else {st.view='item';setPressed('view','item');}
-    nowEl.textContent=''; renderAll();
+    nowEl.textContent=''; cam.z=1;cam.px=0;cam.py=0; renderAll();
   });
+  // 拖曳（滑鼠、單指）、雙指縮放、滾輪縮放
+  const ptrs=new Map(); let pinch=null;
+  mapEl.addEventListener('pointerdown',e=>{
+    if(e.button>0)return;
+    try{mapEl.setPointerCapture(e.pointerId);}catch(_){}
+    ptrs.set(e.pointerId,[e.clientX,e.clientY]); mapEl.classList.add('dragging');
+    if(ptrs.size===2){const [a,c]=[...ptrs.values()];pinch={d:Math.hypot(a[0]-c[0],a[1]-c[1])||1};}
+  });
+  mapEl.addEventListener('pointermove',e=>{
+    const prev=ptrs.get(e.pointerId); if(!prev)return;
+    const cur=[e.clientX,e.clientY]; ptrs.set(e.pointerId,cur);
+    if(ptrs.size===1){const u=upp();cam.px-=(cur[0]-prev[0])*u;cam.py-=(cur[1]-prev[1])*u;applyCam();}
+    else if(ptrs.size===2&&pinch){
+      const [a,c]=[...ptrs.values()], d=Math.hypot(a[0]-c[0],a[1]-c[1])||1, u=upp();
+      cam.px-=(cur[0]-prev[0])*u/2; cam.py-=(cur[1]-prev[1])*u/2;
+      zoomAt((a[0]+c[0])/2,(a[1]+c[1])/2,d/pinch.d); pinch.d=d; applyCam();
+    }
+  });
+  const endPtr=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(!ptrs.size)mapEl.classList.remove('dragging');};
+  mapEl.addEventListener('pointerup',endPtr); mapEl.addEventListener('pointercancel',endPtr);
+  mapEl.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*(e.deltaMode===1?0.05:0.0015)));},{passive:false});
+  const zoomCenter=f=>{const r=mapEl.getBoundingClientRect();zoomAt(r.left+r.width/2,r.top+r.height/2,f);};
+  document.getElementById('zIn').addEventListener('click',()=>zoomCenter(1.5));
+  document.getElementById('zOut').addEventListener('click',()=>zoomCenter(1/1.5));
+  document.getElementById('zReset').addEventListener('click',resetCam);
   const playBtn=document.getElementById('play');
   document.getElementById('speed').addEventListener('change',e=>{st.speed=parseFloat(e.target.value)||2;});
   let last=0;
@@ -1230,3 +1121,6 @@ footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line);font-si
   buildTimeline(); renderSummary(); renderAssume(); renderAll(); renderMinis();
 })();
 </script>
+
+
+</html>
