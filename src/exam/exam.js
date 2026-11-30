@@ -1,5 +1,5 @@
 // 考試流程：依序進行十個科目、推進口訣步驟、記錄喊話與鳴笛、考官口令、扣分與成績。
-// 模式：'exam' 全程、'single' 單科練習、'demo' 自動示範（與 exam 相同流程，由自動駕駛操作）、'free' 自由航行（不評分）。
+// 模式：'exam' 全程、'demo' 自動示範（與 exam 相同流程，由自動駕駛操作）、'free' 自由航行（不評分）。
 
 import { ITEMS, poleReach, throttleRelaxed, STRONG_WIND_KN } from './items.js';
 import { metrics, distP } from './geo.js';
@@ -186,7 +186,7 @@ function finishItem(ex, w, c) {
   ex.results.push(res);
   c.examiner('done');
   w.events.push({ type: 'itemDone', item: it.id, result: res });
-  if (it.id >= LAST_ITEM || ex.mode === 'single') {
+  if (it.id >= LAST_ITEM) {
     ex.phase = 'done';
     // 靠岸完成：繫纜，考試結束
     if (it.id === LAST_ITEM && c.M.dockDist < 2) w.moored = true;

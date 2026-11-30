@@ -43,6 +43,7 @@ async function main() {
   settings.speed = 1;
   const save = () => store.set('settings', settings);
 
+  if (settings.mode === 'single') settings.mode = 'exam'; // 已移除「單科練習」
   const sim = createSim({ boats, course, mnemonics, boatKey: settings.boat, mode: 'demo', startItem: FIRST_ITEM, seed: Date.now() % 100000,
     env: { tide: settings.tide, currentKn: settings.currentKn, windFromDeg: settings.windFromDeg, windKn: settings.windKn, gustPct: settings.gustPct } });
   const world = sim.world;
@@ -87,8 +88,8 @@ async function main() {
   const examUi = createExamUi({ speech, toast: (t, c) => fb.toast(t, c) });
   const scoreCard = createScoreCard();
   let track = [], trackT = -1, loopTimer = 0;
-  const MODE_NAMES = { demo: '自動示範', exam: '全程考試', single: '單科練習', free: '自由航行' };
-  const startSession = (mode = settings.mode, startItem = mode === 'single' || mode === 'free' ? settings.start : FIRST_ITEM) => {
+  const MODE_NAMES = { demo: '自動示範', exam: '全程考試', free: '自由航行' };
+  const startSession = (mode = settings.mode, startItem = mode === 'free' ? settings.start : FIRST_ITEM) => {
     settings.mode = mode; save();
     clearTimeout(loopTimer);
     restart(sim, { mode, startItem, boatKey: settings.boat, tide: settings.tide });
@@ -291,7 +292,7 @@ async function main() {
   const paintHome = () => {
     document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === homeSel.mode)));
     document.querySelectorAll('[data-env]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.env === homeSel.env)));
-    $('homeItemRow').hidden = homeSel.mode !== 'single' && homeSel.mode !== 'free';
+    $('homeItemRow').hidden = homeSel.mode !== 'free';
   };
   document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { homeSel.mode = b.dataset.mode; paintHome(); }));
   document.querySelectorAll('[data-env]').forEach((b) => b.addEventListener('click', () => { homeSel.env = b.dataset.env; paintHome(); }));

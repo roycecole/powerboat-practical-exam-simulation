@@ -53,11 +53,10 @@ export function createScoreCard() {
    */
   function show(end, ctx) {
     data = { ...ctx };
-    const single = end.mode === 'single';
     const serious = end.results.some((r) => r.penalties.some((p) => p.serious));
-    $('scTitle').textContent = ctx.demo ? '自動示範結束' : single ? '單科練習結果' : '考試結果';
+    $('scTitle').textContent = ctx.demo ? '自動示範結束' : '考試結果';
     $('scScore').textContent = String(end.score);
-    $('scVerdict').textContent = single ? '' : end.passed ? '及格' : serious ? '不及格（危險操作）' : `不及格（${PASS_SCORE} 分及格）`;
+    $('scVerdict').textContent = end.passed ? '及格' : serious ? '不及格（危險操作）' : `不及格（${PASS_SCORE} 分及格）`;
     $('scVerdict').className = end.passed ? 'pass' : 'fail';
     $('scMeta').textContent = `${ctx.boatName}・${ctx.tideName}・總時間 ${mmss(end.results.reduce((a, r) => a + r.time, 0))}`;
     $('scRows').innerHTML = end.results.map((r) => `
