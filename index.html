@@ -180,6 +180,13 @@
 
     <aside class="panel" id="panel" aria-label="設定">
       <div class="panelhead"><h2>設定</h2><button type="button" class="btn small" id="btnPanelClose">關閉</button></div>
+      <h3>模式</h3>
+      <div class="modebtns" role="group" aria-label="模式">
+        <button type="button" class="btn" data-start-mode="demo">自動示範</button>
+        <button type="button" class="btn" data-start-mode="exam">全程考試</button>
+        <button type="button" class="btn" data-start-mode="free">自由航行</button>
+      </div>
+      <p class="note">全程考試：10 個科目、考官口令、扣分、成績單。自由航行：不評分，從下面選的科目起點開始。</p>
       <label class="field"><span>船型</span>
         <select id="selBoat"><option value="strategy">戰略（9.5 m・250 hp）</option><option value="s168">168（7.5 m・115 hp）</option></select></label>
       <label class="field"><span>潮汐（一律頂流）</span>
@@ -276,28 +283,23 @@
     </aside>
   </div>
   <!-- 主選單 -->
-  <div class="overlay" id="home" hidden>
-    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="homeTitle">
-      <div class="sheethead"><h2 id="homeTitle">美堤碼頭・動力小船術科</h2><button type="button" class="btn small" id="btnHomeClose">看示範</button></div>
-      <p class="note">第一人稱模擬實際考試。非官方，僅供練習參考。</p>
-      <h3>模式</h3>
-      <div class="choices" role="group" aria-label="模式">
-        <button type="button" data-mode="demo"><b>自動示範</b><small>從頭到尾開一次給你看，可循環、快轉、隨時接手</small></button>
-        <button type="button" data-mode="exam"><b>全程考試</b><small>開始到結束 10 個科目，考官口令、扣分、成績單</small></button>
-        <button type="button" data-mode="free"><b>自由航行</b><small>不評分，隨便開</small></button>
+  <div class="overlay home" id="home" hidden>
+    <div class="sheet homesheet" role="dialog" aria-modal="true" aria-labelledby="homeTitle">
+      <h2 id="homeTitle" class="hometitle">美堤碼頭・動力小船術科</h2>
+      <p class="homesub">第一人稱模擬實際考試。非官方，僅供練習參考。</p>
+      <div class="boatpick" role="group" aria-label="船型">
+        <button type="button" class="btn arrow" id="boatPrev" aria-label="上一艘船">‹</button>
+        <div class="boatcard" aria-live="polite"><b id="boatName">168</b><small id="boatSpec">7.5 m・115 hp</small></div>
+        <button type="button" class="btn arrow" id="boatNext" aria-label="下一艘船">›</button>
       </div>
-      <div class="row" id="homeItemRow" hidden><label class="field"><span>科目</span><select id="homeItem"></select></label></div>
-      <div class="row">
-        <label class="field"><span>船型</span><select id="homeBoat"><option value="strategy">戰略（9.5 m・250 hp）</option><option value="s168">168（7.5 m・115 hp）</option></select></label>
-        <label class="field"><span>潮汐（一律頂流）</span><select id="homeTide"><option value="flood">右靠・漲潮（同最後 1 天實作）</option><option value="ebb">左靠・退潮</option></select></label>
-      </div>
-      <h3>風與水流</h3>
-      <div class="choices small" role="group" aria-label="風與水流">
+      <label class="field homefield"><span>潮汐（一律頂流）</span><select id="homeTide"><option value="flood">右靠・漲潮（同最後 1 天實作）</option><option value="ebb">左靠・退潮</option></select></label>
+      <div class="choices small homeenv" role="group" aria-label="風與水流">
         <button type="button" data-env="live"><b>即時風況</b><small id="homeLive">美堤碼頭目前的風</small></button>
         <button type="button" data-env="normal"><b>一般</b><small>流 0.8 節・東北風 8 節</small></button>
         <button type="button" data-env="ne"><b>東北季風</b><small>18 節、陣風 35%</small></button>
       </div>
-      <button type="button" class="btn primary big" id="btnStart">開始</button>
+      <button type="button" class="btn primary big" id="btnStart">開始自動示範</button>
+      <p class="homemore">全程考試、自由航行在右上「設定」裡</p>
     </div>
   </div>
 

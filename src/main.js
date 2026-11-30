@@ -99,7 +99,7 @@ async function main() {
     speech.stop();
     scoreCard.hide();
     scene?.buildCourse(world.route);
-    statusPills(); updateModeUi();
+    statusPills(); updateModeUi(); paintModes();
   };
   const reset = () => startSession(settings.mode, settings.start);
   const takeOver = () => {
@@ -315,35 +315,48 @@ async function main() {
 
   // ---------- 主選單 ----------
   const home = $('home');
-  const homeSel = { mode: settings.mode, env: settings.envPreset === 'calm' ? 'normal' : settings.envPreset }; // 已移除「無風無流」
+  // 開頭選單：只有自動示範；船型用左右按鈕選；全程考試、自由航行放在「設定」
+  const BOAT_KEYS = ['s168', 'strategy'];
+  const boatLabel = (k) => ({ name: k === 's168' ? '168' : '戰略', spec: `${boats[k].L} m・${boats[k].hp} hp` });
+  const homeSel = { boat: settings.boat, env: settings.envPreset === 'calm' ? 'normal' : settings.envPreset }; // 已移除「無風無流」
   const paintHome = () => {
-    document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === homeSel.mode)));
     document.querySelectorAll('[data-env]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.env === homeSel.env)));
-    $('homeItemRow').hidden = homeSel.mode !== 'free';
+    const lb = boatLabel(homeSel.boat); $('boatName').textContent = lb.name; $('boatSpec').textContent = lb.spec;
   };
-  document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { homeSel.mode = b.dataset.mode; paintHome(); }));
+  const stepBoat = (d) => { const i = BOAT_KEYS.indexOf(homeSel.boat); homeSel.boat = BOAT_KEYS[(i + d + BOAT_KEYS.length) % BOAT_KEYS.length]; paintHome(); };
+  $('boatPrev').addEventListener('click', () => stepBoat(-1));
+  $('boatNext').addEventListener('click', () => stepBoat(1));
   document.querySelectorAll('[data-env]').forEach((b) => b.addEventListener('click', () => { homeSel.env = b.dataset.env; paintHome(); }));
-  $('homeBoat').value = settings.boat; $('homeTide').value = settings.tide;
-  $('homeItem').innerHTML = EXAM_ITEMS.map((i) => `<option value="${i}">${i} ${ITEM_NAMES[i]}</option>`).join('');
-  $('homeItem').value = String(settings.start);
+  $('homeTide').value = settings.tide;
+  // 選單打開時：後面的示範照跑，但不播報（語音、考官聲都關掉）
   function openHome(open) {
     home.hidden = !open;
-    if (open) { paintHome(); $('btnStart').focus(); }
+    speech.state.enabled = open ? false : settings.speech;
+    if (open) { speech.stop(); homeSel.boat = settings.boat; paintHome(); $('btnStart').focus(); }
   }
-  $('btnStart').addEventListener('click', () => {
-    settings.boat = $('homeBoat').value; settings.tide = $('homeTide').value; settings.start = Number($('homeItem').value);
-    settings.envPreset = homeSel.env;
-    if (PRESETS[homeSel.env]) Object.assign(settings, PRESETS[homeSel.env]);
-    else if (homeSel.env === 'live') applyLiveWind();
+  const applyEnvPreset = (env) => {
+    settings.envPreset = env;
+    if (PRESETS[env]) Object.assign(settings, PRESETS[env]);
+    else if (env === 'live') applyLiveWind();
     for (const [id, key] of [['inCur', 'currentKn'], ['inWd', 'windFromDeg'], ['inWs', 'windKn'], ['inWg', 'gustPct']]) { $(id).value = settings[key]; $(id).dispatchEvent(new Event('input')); }
-    $('selBoat').value = settings.boat; $('selTide').value = settings.tide; selStart.value = String(settings.start);
+  };
+  $('btnStart').addEventListener('click', () => {
+    settings.boat = homeSel.boat; settings.tide = $('homeTide').value;
+    applyEnvPreset(homeSel.env);
+    $('selBoat').value = settings.boat; $('selTide').value = settings.tide;
     save();
     openHome(false);
-    startSession(homeSel.mode);
+    startSession('demo');
     if (settings.sound && !audio.state.enabled) setSound(true);
   });
+  // 設定面板：模式（全程考試、自由航行從這裡開始）
+  function paintModes() { document.querySelectorAll('[data-start-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.startMode === sim.mode))); }
+  document.querySelectorAll('[data-start-mode]').forEach((b) => b.addEventListener('click', () => {
+    openHome(false); startSession(b.dataset.startMode); paintModes();
+    $('panel').classList.remove('open');
+    if (settings.sound && !audio.state.enabled) setSound(true);
+  }));
   $('btnMenu').addEventListener('click', () => openHome(true));
-  $('btnHomeClose').addEventListener('click', () => openHome(false));
   $('btnScAgain').addEventListener('click', () => reset());
   $('btnScHome').addEventListener('click', () => { scoreCard.hide(); openHome(true); });
   $('btnScDemo').addEventListener('click', () => startSession('demo'));
@@ -466,9 +479,12 @@ async function main() {
   $('btnVrExit').addEventListener('click', exitVr);
   $('view3d').addEventListener('click', () => { if (scene?.vr.state.mode === 'stereo') scene.vr.recenter(); });
 
-  // 以自動示範為主：開啟就直接播自動示範（循環），要考試或練習再按「選單」；隨時可以接手
+  // 開啟：隨機一艘船第一人稱自動示範（循環），上面蓋一層半透明灰布＋開頭選單；選單打開時不播報
+  settings.boat = Math.random() < 0.5 ? 's168' : 'strategy';
+  $('selBoat').value = settings.boat;
   startSession('demo');
-  fb.toast('自動示範中：按「接手」自己開，「選單」換模式', 'ok');
+  openHome(true);
+  paintModes();
 
   // ---------- 主迴圈：固定步長 1/120 秒 ----------
   const aimLine = $('aimLine');
@@ -509,10 +525,12 @@ async function main() {
   // WebXR 時只有 renderer 的動畫迴圈會跑，所以有 3D 時一律用它
   function onExamEnd(ev) {
     const demo = sim.ap.active;
+    // 開頭選單蓋著時：後面的示範結束就直接重播（換一艘隨機的船），不跳成績單
+    if (demo && !$('home').hidden) { loopTimer = setTimeout(() => { if (!$('home').hidden) { settings.boat = Math.random() < 0.5 ? 's168' : 'strategy'; startSession('demo'); } }, 1500); return; }
     const t0 = setTimeout(() => {
       scoreCard.show(ev, { world, track: track.slice(), names: ITEM_NAMES, boatName: boats[settings.boat].name, tideName: settings.tide === 'flood' ? '右靠・漲潮' : '左靠・退潮', demo });
       // 示範循環：成績單停 8 秒後重新開始
-      if (demo && settings.loop && $('home').hidden) loopTimer = setTimeout(() => { if (scoreCard.open) startSession('demo'); }, 8000);
+      if (demo && settings.loop) loopTimer = setTimeout(() => { if (scoreCard.open) startSession('demo'); }, 8000);
     }, 1500);
     loopTimer = t0;
   }
