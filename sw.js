@@ -1,7 +1,7 @@
 // Service Worker：離線也能練習。
-// 程式與資料：先用快取、背景更新（下次開啟就是新版）；Three.js（CDN）：第一次載入後快取；即時風況不經過這裡。
+// 程式與資料：用這一版安裝時整組快取的檔案；改版（VERSION 加一）時新版整組下載好，下次開啟換成新版；Three.js（CDN）：第一次載入後快取；即時風況不經過這裡。
 // 改版時把 VERSION 加一。
-const VERSION = 'v32';
+const VERSION = 'v33';
 const SHELL = `sim-shell-${VERSION}`, CDN = 'sim-cdn-v1';
 const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
 const FILES = [
@@ -53,7 +53,7 @@ const FILES = [
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     const c = await caches.open(SHELL);
-    await c.addAll(FILES);
+    await c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))); // 跳過瀏覽器 HTTP 快取，整組拿最新版
     try { await (await caches.open(CDN)).add(new Request(THREE_URL, { mode: 'cors' })); } catch { /* 沒網路時下次再抓 */ }
     self.skipWaiting();
   })());
@@ -77,8 +77,9 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return; // 即時風況等外部服務直接連網
   e.respondWith((async () => {
     const c = await caches.open(SHELL);
+    // 同一版的檔案只在安裝時整組快取，不在這裡逐檔更新（避免新舊版檔案混用，例如舊 route.js 配新 course.json）
     const hit = await c.match(req, { ignoreSearch: true });
-    const net = fetch(req).then((r) => { if (r.ok) c.put(req, r.clone()); return r; }).catch(() => null);
-    return hit || (await net) || new Response('離線中，這個檔案還沒有快取', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    if (hit) return hit;
+    return (await fetch(req).catch(() => null)) || new Response('離線中，這個檔案還沒有快取', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
   })());
 });

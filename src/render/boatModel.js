@@ -1,8 +1,9 @@
 // 本船 3D 模型：船殼（空心，看得到座艙地板）、前甲板、駕駛艙、儀表、方向盤、單桿、轉速表、舷外機。
 // 本體座標（Three.js）：+X 右舷、+Y 上、−Z 船頭。原點在船中央水線。
 // 依現場照片：兩船都是右舷駕駛、側裝單桿在方向盤右側。
-//   戰略：白色內裝、頂棚無線電＋捲線麥克風、木紋面板上的魚探螢幕、左舷艙門、硬頂延伸到船尾。
-//   168 ：白色駕駛台、Raymarine 螢幕、黑色側裝單桿、右舷木框門與側窗、後甲板深藍遮陽篷。
+//   戰略：白色內裝、頂棚無線電＋捲線麥克風、木紋面板上的魚探螢幕、硬頂延伸到船尾。
+//   168 ：白色駕駛台、Raymarine 螢幕、黑色側裝單桿、後甲板深藍遮陽篷。
+//   兩艘都拿掉左右側牆、側窗、艙門（開放式），駕駛位往兩側看得到浮球、搜救球。
 // 避免破圖：所有面不重疊（不同零件之間至少留 5 mm）、同平面不疊放，搭配對數深度緩衝。
 
 import * as THREE from 'three';
@@ -253,8 +254,7 @@ export function buildBoat(boat, key) {
   const cd = cr - cf, wallMid = (sillY + gunY) / 2;
   // 擋風窗下方前牆（艙內是儀表台）
   g.add(box(cw, sillY - gunY, 0.06, white, 0, wallMid, cf));
-  // 側牆下半
-  for (const sx of [-1, 1]) g.add(box(0.06, sillY - gunY, cd, white, sx * cw / 2, wallMid, cf + cd / 2));
+  // 左右側牆、側窗、艙門都拿掉（開放式）：坐在駕駛位往兩側看得到水面、浮球、搜救球
   // 頂棚：外殼＋內襯（內襯略低，兩者不重疊）
   const roofLen = isS ? (L / 2 - 0.45) - (cf - 0.25) : cd + 0.5;
   const roofZ = (cf - 0.25) + roofLen / 2;
@@ -270,36 +270,8 @@ export function buildBoat(boat, key) {
   g.add(box(cw, 0.08, 0.07, white, 0, roofY - 0.04, cf - 0.005));        // 上窗框
   const ws = new THREE.Mesh(new THREE.PlaneGeometry(cw - 0.1, winH - 0.12), glass);
   ws.position.set(0, sillY + winH / 2, cf - 0.03); g.add(ws);
-  // 側窗：窗框（前段開窗、後段留門）
-  for (const sx of [-1, 1]) {
-    g.add(box(0.06, winH, 0.06, white, sx * cw / 2, sillY + winH / 2, cf + cd * 0.48));
-    g.add(box(0.06, 0.05, cd * 0.48, dark, sx * cw / 2, sillY + 0.025, cf + cd * 0.24));
-    const sw = new THREE.Mesh(new THREE.PlaneGeometry(cd * 0.46, winH - 0.1), glass);
-    sw.rotation.y = Math.PI / 2; sw.position.set(sx * (cw / 2 + 0.035), sillY + winH / 2, cf + cd * 0.24); g.add(sw);
-  }
   // 後柱
   for (const sx of [-1, 1]) g.add(box(0.07, roofY - gunY, 0.07, white, sx * cw / 2, (roofY + gunY) / 2, cr));
-  // 艙門：戰略在左舷（開口＋白框），168 在右舷（木框玻璃門）
-  const doorSide = isS ? -1 : 1, doorZ = cf + cd * 0.74, doorW = cd * 0.44;
-  if (isS) {
-    g.add(box(0.06, 0.06, doorW, white, doorSide * cw / 2, roofY - 0.06, doorZ));
-  } else {
-    const fx = doorSide * (cw / 2 + 0.01);
-    g.add(box(0.06, roofY - gunY - 0.05, 0.07, wood, fx, (roofY + gunY) / 2, doorZ - doorW / 2));
-    g.add(box(0.06, roofY - gunY - 0.05, 0.07, wood, fx, (roofY + gunY) / 2, doorZ + doorW / 2));
-    g.add(box(0.06, 0.07, doorW, wood, fx, roofY - 0.06, doorZ));
-    g.add(box(0.06, 0.07, doorW, wood, fx, sillY - 0.05, doorZ));
-    const dw = new THREE.Mesh(new THREE.PlaneGeometry(doorW - 0.08, roofY - sillY - 0.12), glass);
-    dw.rotation.y = Math.PI / 2; dw.position.set(fx + 0.04, (roofY + sillY) / 2, doorZ); g.add(dw);
-  }
-  // 非門側的艙後段：第二片側窗（窗框＋玻璃），坐在駕駛位往旁邊看得到碼頭
-  {
-    const sx = -doorSide * cw / 2, z0 = cf + cd * 0.48, z1 = cr;
-    g.add(box(0.06, 0.05, z1 - z0, dark, sx, sillY + 0.025, (z0 + z1) / 2));
-    g.add(box(0.06, 0.06, z1 - z0, white, sx, roofY - 0.03, (z0 + z1) / 2));
-    const aw = new THREE.Mesh(new THREE.PlaneGeometry(z1 - z0 - 0.1, winH - 0.12), glass);
-    aw.rotation.y = Math.PI / 2; aw.position.set(sx + Math.sign(sx) * 0.035, sillY + winH / 2, (z0 + z1) / 2); g.add(aw);
-  }
 
   // ---------- 儀表台與駕駛台 ----------
   const dashTop = sillY - 0.04, dashD = 0.55;

@@ -152,8 +152,8 @@ export function buildRoute(tide, boat, C) {
 
   // 7 人員收救
   const i7 = item(7, '口訣');
-  // 過了搜救球約 4 個船身就開始迴轉（不要開太遠）
-  const uturnX = C.mobX + (C.uturnLengths ?? 4) * L;
+  // 過了搜救球約 3 個船身就開始迴轉（不要開太遠）
+  const uturnX = C.mobX + (C.uturnLengths ?? 3) * L;
   seg(i7, 'fwd', posesFromPath(line(a6e, P(uturnX, AY), 5), 'fwd'), 20);
   const uC = P(uturnX, AY + C.uturnR);
   const ut = arcTurn(uC, C.uturnR, H(90), -m * 180); seg(i7, 'fwd', ut, 18);

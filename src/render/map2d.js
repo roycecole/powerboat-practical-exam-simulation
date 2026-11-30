@@ -61,7 +61,9 @@ export function createMap(canvas) {
       if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
     };
     const line = (pts, color, lw, dash) => {
-      ctx.beginPath(); pts.forEach((p, i) => { const q = T(p[0], p[1]); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); });
+      // 跳過無效點（NaN），不要讓整條線畫不出來
+      ctx.beginPath(); let pen = false;
+      for (const p of pts) { const q = T(p[0], p[1]); if (!Number.isFinite(q[0]) || !Number.isFinite(q[1])) { pen = false; continue; } pen ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); pen = true; }
       ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]);
     };
 
