@@ -4,6 +4,10 @@
 import { angleDiff, norm } from '../util/math.js';
 import { bearing, distP, toLocal } from './geo.js';
 
+/** 強風（設定風速 16 節以上）：靠岸 10 m 內放寬加油限制。只用怠速時舵壓不過風，船頭會被吹偏 */
+export const STRONG_WIND_KN = 16;
+export const throttleRelaxed = (w) => (w.env?.windKn ?? 0) >= STRONG_WIND_KN;
+
 const absErr = (h, target) => Math.abs(angleDiff(target, h));
 
 /** 船尾指向與最高大樓方位的偏差（度） */
@@ -188,7 +192,7 @@ export const ITEMS = [
       backoff: (c) => toLocal(c.s, c.o.M).fwd >= 5,
       wait: (c) => c.it.v.cmd,
       approach45: (c) => c.M.dockDist <= 22 && c.M.dockAngle >= 25 && c.M.dockAngle <= 65,
-      d10: (c) => c.M.bowDock <= 10.5 && (c.gear === 'N' || c.rpm <= c.boat.idleRpm + 150),
+      d10: (c) => c.M.bowDock <= 10.5 && (c.gear === 'N' || c.rpm <= c.boat.idleRpm + 150 || throttleRelaxed(c.w)),
       off: (c) => c.M.dockDist <= 6 && c.wheel * c.off >= 0.5,
       brake: (c) => c.it.v.revUsed && c.M.sog < 0.2 && c.gear === 'N',
       center: (c) => Math.abs(c.wheel) < 0.3,
@@ -205,10 +209,11 @@ export const ITEMS = [
       }
       if (v.phase === 'dock') {
         if (c.gear === 'R') v.revUsed = true;
-        if (c.M.bowDock <= 10 && c.gear === 'D' && c.rpm > c.boat.idleRpm + 250) c.pen(3, '距碼頭 10 m 內還在加油', 'throttle');
+        if (c.M.bowDock <= 10 && c.gear === 'D' && c.rpm > c.boat.idleRpm + 250 && !throttleRelaxed(c.w)) c.pen(3, '距碼頭 10 m 內還在加油', 'throttle');
       }
     },
-    done: (c) => c.it.v.phase === 'dock' && c.M.dockDist <= 1.5 && c.M.dockAngle <= 12 && c.M.sog < 0.25 && c.gear === 'N'
+    // 強風放寬時：靠到碼頭邊、大致平行、空檔且幾乎停住就算靠妥（風一直把船吹開，完全停住做不到）
+    done: (c) => c.it.v.phase === 'dock' && c.M.dockDist <= 1.5 && c.M.dockAngle <= (throttleRelaxed(c.w) ? 15 : 12) && c.M.sog < (throttleRelaxed(c.w) ? 0.4 : 0.25) && c.gear === 'N'
       && Math.abs(c.wheel) < 0.4 && Math.abs(c.s.x - c.o.berth.x) < 20,
   },
 

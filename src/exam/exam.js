@@ -1,7 +1,7 @@
 // 考試流程：依序進行十個科目、推進口訣步驟、記錄喊話與鳴笛、考官口令、扣分與成績。
 // 模式：'exam' 全程、'single' 單科練習、'demo' 自動示範（與 exam 相同流程，由自動駕駛操作）、'free' 自由航行（不評分）。
 
-import { ITEMS, poleReach } from './items.js';
+import { ITEMS, poleReach, throttleRelaxed, STRONG_WIND_KN } from './items.js';
 import { metrics, distP } from './geo.js';
 import { releaseLine } from '../physics/world.js';
 import { ITEM_NAMES, FIRST_ITEM, LAST_ITEM } from '../course/route.js';
@@ -213,7 +213,7 @@ export function examView(ex, w) {
   if (!ex.cur) return null;
   const it = ex.cur, vars = textVars(w.route, w.boat), mn = ex.mnemonics.items[it.id];
   return {
-    id: it.id, name: it.name, src: mn.src, note: mn.note, age: it.age, phase: ex.phase,
+    id: it.id, name: it.name, src: mn.src, note: it.id === 8 && throttleRelaxed(w) ? `強風（${STRONG_WIND_KN} 節以上）：10 m 內可以加一點油維持舵效` : mn.note, age: it.age, phase: ex.phase,
     steps: it.steps.map((s, i) => ({ text: fill(s.text, vars), state: s.state === 'done' ? 'done' : s.state === 'missed' ? 'missed' : i === it.stepIdx ? 'current' : 'pending' })),
     say: expectedSay(ex, w),
     lost: ex.penalties.reduce((a, p) => a + p.points, 0),

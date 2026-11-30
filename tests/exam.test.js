@@ -85,3 +85,14 @@ test('離岸：喊「後纜收」解開後纜；前纜沒收就倒車會被纜�
   assert.ok(Math.abs(w.vessel.x - x0) < 3, `被前纜拉住，只移動 ${Math.abs(w.vessel.x - x0).toFixed(1)} m`);
   assert.ok(sim.exam.penalties.some((p) => p.reason === '前纜還沒收就倒車'));
 });
+
+test('強風（16 節以上）靠岸 10 m 內放寬加油限制，口訣卡顯示說明', async () => {
+  const { throttleRelaxed, STRONG_WIND_KN } = await import('../src/exam/items.js');
+  const { examView } = await import('../src/exam/exam.js');
+  assert.equal(STRONG_WIND_KN, 16);
+  assert.equal(throttleRelaxed({ env: { windKn: 15 } }), false);
+  assert.equal(throttleRelaxed({ env: { windKn: 18 } }), true);
+  const sim = createSim({ boats, course, mnemonics, boatKey: 's168', env: { tide: 'flood', windKn: 18, currentKn: 0.8, gustPct: 35, windFromDeg: 45 }, mode: 'demo', startItem: 8, seed: 1 });
+  simStep(sim, DT);
+  assert.match(examView(sim.exam, sim.world).note, /強風/);
+});
