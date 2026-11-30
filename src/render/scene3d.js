@@ -74,6 +74,54 @@ export function createScene3D(canvas, course) {
   water.renderOrder = -1;
   scene.add(water);
 
+  // ---------- 航跡白浪 ----------
+  // 船尾往後的 V 形白浪＋中間螺旋槳水花（Canvas 貼圖），速度越快越明顯；倒車時只留船尾一小團水花
+  const wakeTex = (() => {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 512;
+    const g2 = c.getContext('2d');
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 2600; i++) {
+      const v = rnd(), side = rnd() < 0.5 ? -1 : 1;
+      // 兩條斜邊（V 形）＋中間一條，越往後越散越淡
+      const lane = rnd() < 0.55 ? side * (0.5 - 0.06 * rnd()) : (rnd() - 0.5) * 0.22 * (0.3 + v);
+      const x = 64 + lane * 128 * (0.35 + 0.65 * v) + (rnd() - 0.5) * 10 * (1 + 3 * v);
+      const y = v * 512, r = 1.5 + rnd() * 3.5 * (1 + v);
+      g2.fillStyle = `rgba(255,255,255,${(0.55 * (1 - v) ** 1.4).toFixed(3)})`;
+      g2.beginPath(); g2.arc(x, y, r, 0, Math.PI * 2); g2.fill();
+    }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const wakeMat = new THREE.MeshBasicMaterial({ map: wakeTex, transparent: true, depthWrite: false, opacity: 0, fog: true });
+  const wakeGeo = new THREE.BufferGeometry();
+  // 本體：x 右舷、z 往船尾；船尾寬約 2.4 m，30 m 後寬約 16 m
+  wakeGeo.setAttribute('position', new THREE.Float32BufferAttribute([-1.2, 0, 0, 1.2, 0, 0, -8, 0, 30, 8, 0, 30], 3));
+  wakeGeo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 0, 0, 1, 0], 2));
+  wakeGeo.setIndex([0, 2, 1, 1, 2, 3]);
+  const wake = new THREE.Mesh(wakeGeo, wakeMat);
+  wake.renderOrder = 1; wake.frustumCulled = false;
+  scene.add(wake);
+  const prop = new THREE.Mesh(new THREE.CircleGeometry(1, 20), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false, opacity: 0 }));
+  prop.rotation.x = -Math.PI / 2; prop.renderOrder = 1; scene.add(prop);
+  let wakeOpacity = 0;
+  function updateWake(world, dt) {
+    const s = world.vessel, L = world.boat.L, kn = s.u / KN, hr = s.h * D2R;
+    const want = kn > 2 ? Math.min(0.85, (kn - 2) / 14) : 0;
+    wakeOpacity += (want - wakeOpacity) * Math.min(1, dt * 1.5);
+    wakeMat.opacity = wakeOpacity;
+    wake.visible = wakeOpacity > 0.01;
+    const sx = s.x - Math.sin(hr) * L / 2, sy = s.y - Math.cos(hr) * L / 2;
+    wake.position.copy(V(sx, sy, 0.05));
+    wake.rotation.y = -hr;
+    wake.scale.set(world.boat.B / 2.4, 1, 0.5 + 0.5 * Math.min(1, Math.max(0, kn) / 18));
+    // 螺旋槳水花：有推力就有（倒車也有）
+    const thrust = Math.abs(world.last.thrust || 0) / (world.boat.hydro?.tMax || 1);
+    prop.material.opacity = Math.min(0.5, thrust * 0.9);
+    prop.visible = prop.material.opacity > 0.02;
+    const ps = 0.5 + thrust * 1.6;
+    prop.scale.set(ps, ps, ps);
+    prop.position.copy(V(s.x - Math.sin(hr) * (L / 2 + 0.6), s.y - Math.cos(hr) * (L / 2 + 0.6), 0.06));
+  }
+
   buildEnvironment(scene, course);
 
   // 碼頭與浮球（依路線資料建立，換潮汐時重建）
@@ -122,13 +170,29 @@ export function createScene3D(canvas, course) {
   let chaseInit = false;
   let width = 1, height = 1;
 
+  let lastNow = performance.now();
+  const lastDt = () => { const n = performance.now(), d = (n - lastNow) / 1000; lastNow = n; return d; };
+  // 畫質自動調整：手機跑不動（平均每幀超過約 28 ms）就降低解析度，順了再慢慢調回來
+  let quality = 1, frameAvg = 16, qualityT = 0;
+  function adaptQuality(dt) {
+    if (dt <= 0 || dt > 0.25 || document.hidden) return;
+    frameAvg += (dt * 1000 - frameAvg) * 0.05;
+    qualityT += dt;
+    if (qualityT < 3) return;
+    const prev = quality;
+    if (frameAvg > 28 && quality > 0.6) quality = Math.max(0.6, quality - 0.15);
+    else if (frameAvg < 18 && quality < 1) quality = Math.min(1, quality + 0.1);
+    if (quality !== prev) { qualityT = 0; resize(); }
+  }
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, window.innerWidth < 900 ? 1.5 : 2);
+    const dpr = Math.max(0.75, Math.min(window.devicePixelRatio || 1, window.innerWidth < 900 ? 1.5 : 2) * quality);
     width = canvas.clientWidth || 1; height = canvas.clientHeight || 1;
     renderer.setPixelRatio(dpr);
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.fov = camera.aspect < 1 ? 70 : 68; // 手機直向：視野不要太高，擋風窗看出去的範圍才夠大
+    // 手機直向畫面較高：視線抬高一點，少看儀表台、多看水面與參考物
+    look.pitch = camera.aspect < 0.8 ? -0.07 : -0.17;
     camera.updateProjectionMatrix();
   }
   new ResizeObserver(resize).observe(canvas);
@@ -136,6 +200,7 @@ export function createScene3D(canvas, course) {
 
   let t = 0, lastTach = 0;
   function update(world, dt) {
+    adaptQuality(lastDt(dt));
     t += dt;
     const { vessel: s, boat, controls, engine } = world;
     if (!boatParts || boatKey !== world.boatKey) setBoat(boat, world.boatKey);
@@ -173,6 +238,9 @@ export function createScene3D(canvas, course) {
       }
       rope.instanceMatrix.needsUpdate = true;
     }
+
+    // 船尾航跡（白浪）與船頭浪：跟著船的位置與航向，貼在水面，不跟著船身俯仰
+    updateWake(world, dt);
 
     // 方向盤、單桿、舷外機、轉速表
     boatParts.wheel.rotation.z = -controls.wheel * Math.PI * 2;

@@ -3,23 +3,68 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <title>美堤碼頭術科模擬器</title>
-  <meta name="description" content="動力小船術科考試模擬（美堤碼頭）。非官方，僅供練習參考。">
+  <title>美堤碼頭術科模擬器｜動力小船術科考試 3D 第一人稱練習</title>
+  <meta name="description" content="免安裝、手機就能玩的動力小船術科考試模擬器（基隆河美堤碼頭考場）。第一人稱 3D 練習離岸、直線倒車、S 型、90 度轉向、直線加速、人員收救、靠岸 8 個科目，附口訣、考官口令、自動示範與扣分成績單。非官方，僅供練習參考。">
+  <meta name="keywords" content="動力小船,術科,術科考試,遊艇駕照,動力小船駕照,美堤碼頭,模擬器,口訣,離岸,靠岸,S型,直線倒車,人員收救">
+  <link rel="canonical" href="https://pb-sim.refcode.cc/">
+  <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#edf2f3">
+  <meta name="color-scheme" content="light">
+  <meta name="format-detection" content="telephone=no">
+  <!-- 社群分享預覽 -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="美堤碼頭術科模擬器">
+  <meta property="og:locale" content="zh_TW">
+  <meta property="og:url" content="https://pb-sim.refcode.cc/">
+  <meta property="og:title" content="美堤碼頭術科模擬器｜動力小船術科考試 3D 練習">
+  <meta property="og:description" content="手機就能練動力小船術科：第一人稱 3D、8 個科目、口訣與考官口令、自動示範。非官方練習用。">
+  <meta property="og:image" content="https://pb-sim.refcode.cc/icons/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="美堤碼頭術科模擬器第一人稱駕駛畫面">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="美堤碼頭術科模擬器｜動力小船術科考試 3D 練習">
+  <meta name="twitter:description" content="手機就能練動力小船術科：第一人稱 3D、8 個科目、口訣與考官口令、自動示範。">
+  <meta name="twitter:image" content="https://pb-sim.refcode.cc/icons/og-image.jpg">
   <link rel="stylesheet" href="src/styles.css">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="術科模擬">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="mobile-web-app-capable" content="yes">
+  <!-- 3D 函式庫：提早連線、先下載，手機第一次開比較快 -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js" crossorigin>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "美堤碼頭術科模擬器",
+    "alternateName": "動力小船術科考試模擬器",
+    "url": "https://pb-sim.refcode.cc/",
+    "description": "動力小船術科考試第一人稱 3D 模擬（基隆河美堤碼頭考場），練習離岸、直線倒車、S 型、90 度轉向、直線加速、人員收救、靠岸。非官方，僅供練習參考。",
+    "applicationCategory": "EducationalApplication",
+    "operatingSystem": "Web, iOS, Android",
+    "inLanguage": "zh-Hant-TW",
+    "isAccessibleForFree": true,
+    "browserRequirements": "需要支援 WebGL 的瀏覽器",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "TWD" },
+    "image": "https://pb-sim.refcode.cc/icons/og-image.jpg"
+  }
+  </script>
   <script type="importmap">
     { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js" } }
   </script>
 </head>
 <body>
+  <noscript>
+    <p><strong>美堤碼頭術科模擬器</strong>：動力小船術科考試第一人稱 3D 模擬，需要開啟 JavaScript 並使用支援 WebGL 的瀏覽器。</p>
+  </noscript>
   <div class="app" id="app">
     <header class="topbar">
-      <div class="brand"><b>美堤碼頭術科模擬器</b><span class="tag">非官方練習</span></div>
+      <h1 class="brand"><b>美堤碼頭術科模擬器</b><span class="tag">非官方練習</span></h1>
       <div class="demobar" id="demoBar" hidden>
         <span class="pill live">自動示範</span>
         <span class="seg" role="group" aria-label="播放速度"><button type="button" class="btn small" data-speed="1">1×</button><button type="button" class="btn small" data-speed="2">2×</button><button type="button" class="btn small" data-speed="4">4×</button></span>
@@ -27,7 +72,7 @@
         <button type="button" class="btn small primary" id="btnTakeOver" title="換你開（J 鍵，或直接碰方向盤、單桿）">接手</button>
       </div>
       <button type="button" class="btn retry" id="btnRetry" hidden title="操作失誤：回到這一科的起點重新開（R 鍵）">重來這一科</button>
-      <div class="topstatus">
+      <nav class="topstatus" aria-label="工具列">
         <span id="stMode" class="pill"></span>
         <span id="stBoat" class="pill"></span>
         <span id="stTide" class="pill"></span>
@@ -40,11 +85,12 @@
         <button type="button" id="btnFull" class="btn hide-desktop">全螢幕</button>
         <button type="button" id="btnPause" class="btn">暫停</button>
         <button type="button" id="btnPanel" class="btn" aria-controls="panel" aria-expanded="false">設定</button>
-      </div>
+      </nav>
     </header>
 
-    <div class="stage nomap" id="stage">
+    <main class="stage nomap" id="stage" aria-label="駕駛畫面">
       <div class="view3d" id="view3dBox">
+        <div class="loading" id="loading" role="status">載入 3D 畫面中…</div>
         <canvas id="view3d" aria-label="第一人稱駕駛畫面，拖曳可環視、雙擊回正"></canvas>
         <div id="aimLine" class="aimline" hidden></div>
         <div id="hitFrame" class="hitframe" aria-hidden="true"></div>
@@ -130,7 +176,7 @@
         <span><kbd>Backspace</kbd> 回起點</span>
         <span class="muted">拖曳 3D 畫面可環視，雙擊回正</span>
       </div>
-    </div>
+    </main>
 
     <aside class="panel" id="panel" aria-label="設定">
       <div class="panelhead"><h2>設定</h2><button type="button" class="btn small" id="btnPanelClose">關閉</button></div>
@@ -198,6 +244,20 @@
       <label class="check"><input type="checkbox" id="chkFollow" checked> 空拍圖跟隨本船</label>
       <label class="check"><input type="checkbox" id="chkVibe" checked> 手機震動（iPhone 瀏覽器不支援）</label>
 
+      <section class="about" aria-labelledby="aboutTitle">
+        <h3 id="aboutTitle">關於這個模擬器</h3>
+        <p class="note">依基隆河北岸美堤碼頭考場製作的動力小船術科考試模擬器，手機、平板、電腦打開網頁就能練習，也可以「加入主畫面」離線使用。考試從離岸開始、靠岸結束，共 8 個科目：</p>
+        <ol class="note">
+          <li>離岸：喊「後纜收」、尾開超過 45 度喊「前纜收」、倒車離開</li>
+          <li>直線倒車：船尾對準最高大樓，直線倒退</li>
+          <li>S 型：與浮球保持一個船身、小角度切入</li>
+          <li>90 度轉向（一）、（二）：18 節滿舵轉向</li>
+          <li>直線加速：對準目標後加速到 24 節</li>
+          <li>人員收救：迴轉回到搜救球，右舷船尾伸竿碰球</li>
+          <li>靠岸：45 度進岸對準黃色柱子、離岸舵、倒車煞停</li>
+        </ol>
+        <p class="note">考試船速保持 18 節，畫面上的「轉速」標出這艘船 18 節大約要幾轉。</p>
+      </section>
       <p class="note">船性參數為推估值，非官方。場地與路線規劃見 <a href="docs/design/course-and-ui.html" target="_blank" rel="noopener">設計稿</a>。</p>
       <details class="sources">
         <summary>資料來源</summary>

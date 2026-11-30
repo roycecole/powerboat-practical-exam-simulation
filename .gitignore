@@ -10,3 +10,4 @@ docs/reference/
 *.HEIC
 *.webp
 !docs/exam-route-diagram.jpg
+!icons/og-image.jpg

@@ -64,8 +64,10 @@ async function main() {
     const { createScene3D } = await import('./render/scene3d.js');
     scene = createScene3D($('view3d'), course);
     attachLook($('view3d'), scene);
+    $('loading')?.classList.add('done'); setTimeout(() => $('loading')?.remove(), 500);
   } catch (err) {
     console.error(err);
+    $('loading')?.remove();
     $('view3dBox').insertAdjacentHTML('beforeend', '<p class="toast danger" style="position:absolute;top:40%;left:50%;transform:translateX(-50%)">3D 畫面載入失敗（需要網路載入 Three.js），2D 空拍圖仍可使用</p>');
   }
 

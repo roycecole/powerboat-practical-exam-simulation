@@ -477,6 +477,24 @@ export function buildBoat(boat, key) {
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.06, 8, 24), M('#e8682c'));
   ring.position.set(-cw / 2 + 0.05, gunY + 0.4, cr + 0.6); ring.rotation.y = Math.PI / 2; g.add(ring);
 
+  // ---------- 航行燈、碰墊 ----------
+  // 船頭欄杆前端的紅綠舷燈（左紅右綠），頂棚後段的白色環照燈（燈桿）
+  const lamp = (c) => new THREE.MeshBasicMaterial({ color: c });
+  g.add(box(0.05, 0.045, 0.07, lamp('#e0302a'), -0.028, gunY + 0.6, -L / 2 + 0.34));
+  g.add(box(0.05, 0.045, 0.07, lamp('#22c463'), 0.028, gunY + 0.6, -L / 2 + 0.34));
+  g.add(box(0.012, 0.05, 0.075, black, 0, gunY + 0.6, -L / 2 + 0.34)); // 中間隔板
+  const mastZ = roofZ + roofLen / 2 - 0.25, mastX = -(cw / 2 - 0.2);
+  g.add(cyl(0.014, 0.014, 0.42, steel, mastX, roofY + 0.075 + 0.21, mastZ, 8));
+  g.add(cyl(0.03, 0.03, 0.06, lamp('#fffbe8'), mastX, roofY + 0.075 + 0.45, mastZ, 12));
+  // 兩舷各兩顆白色碰墊（掛在舷外、繩子綁在舷緣）
+  const fenderMat = M('#f4f5f2', { roughness: 0.5 }), ropeMat = M('#1f3b6e', { roughness: 0.9 });
+  for (const sx of [-1, 1]) for (const z of [-L * 0.08, L * 0.18]) {
+    const fx = sx * (B / 2 + 0.12);
+    const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.32, 6, 14), fenderMat);
+    f.position.set(fx, gunY - 0.42, z); g.add(f);
+    g.add(cyl(0.006, 0.006, 0.26, ropeMat, sx * (B / 2 + 0.06), gunY - 0.08, z, 6));
+  }
+
   // ---------- 舷外機（Yamaha 四行程：圓弧整流罩、側面 250／115 字樣） ----------
   const outboard = buildOutboard(isS ? 250 : 115, gunY);
   outboard.position.set(0, 0, L / 2 + 0.06);
