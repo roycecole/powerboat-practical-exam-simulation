@@ -289,9 +289,8 @@
       <h2 id="homeTitle" class="hometitle">美堤碼頭・動力小船術科</h2>
       <p class="homesub">第一人稱模擬實際考試。非官方，僅供練習參考。</p>
       <div class="boatpick" role="group" aria-label="船型">
-        <button type="button" class="btn arrow" id="boatPrev" aria-label="上一艘船"><span>‹</span></button>
-        <div class="boatcard" aria-live="polite"><b id="boatName">168</b><small id="boatSpec">7.5 m・115 hp</small></div>
-        <button type="button" class="btn arrow" id="boatNext" aria-label="下一艘船"><span>›</span></button>
+        <button type="button" class="btn boatcard" data-boat="s168" aria-pressed="false"><b>168</b><small data-spec></small></button>
+        <button type="button" class="btn boatcard" data-boat="strategy" aria-pressed="false"><b>戰略</b><small data-spec></small></button>
       </div>
       <label class="field homefield"><span>潮汐（一律頂流）</span><select id="homeTide"><option value="flood">右靠・漲潮（同最後 1 天實作）</option><option value="ebb">左靠・退潮</option></select></label>
       <div class="choices small homeenv" role="group" aria-label="風與水流">

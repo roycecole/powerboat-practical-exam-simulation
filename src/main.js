@@ -316,17 +316,15 @@ async function main() {
 
   // ---------- 主選單 ----------
   const home = $('home');
-  // 開頭選單：只有自動示範；船型用左右按鈕選；全程考試、自由航行放在「設定」
-  const BOAT_KEYS = ['s168', 'strategy'];
-  const boatLabel = (k) => ({ name: k === 's168' ? '168' : '戰略', spec: `${boats[k].L} m・${boats[k].hp} hp` });
+  // 開頭選單：只有自動示範；船型兩個按鈕（手機上下排、寬螢幕左右排）；全程考試、自由航行放在「設定」
+  const boatBtns = document.querySelectorAll('[data-boat]');
+  boatBtns.forEach((b) => { b.querySelector('[data-spec]').textContent = `${boats[b.dataset.boat].L} m・${boats[b.dataset.boat].hp} hp`; });
   const homeSel = { boat: settings.boat, env: settings.envPreset === 'calm' ? 'normal' : settings.envPreset }; // 已移除「無風無流」
   const paintHome = () => {
     document.querySelectorAll('[data-env]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.env === homeSel.env)));
-    const lb = boatLabel(homeSel.boat); $('boatName').textContent = lb.name; $('boatSpec').textContent = lb.spec;
+    boatBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.boat === homeSel.boat)));
   };
-  const stepBoat = (d) => { const i = BOAT_KEYS.indexOf(homeSel.boat); homeSel.boat = BOAT_KEYS[(i + d + BOAT_KEYS.length) % BOAT_KEYS.length]; paintHome(); };
-  $('boatPrev').addEventListener('click', () => stepBoat(-1));
-  $('boatNext').addEventListener('click', () => stepBoat(1));
+  boatBtns.forEach((b) => b.addEventListener('click', () => { homeSel.boat = b.dataset.boat; paintHome(); }));
   document.querySelectorAll('[data-env]').forEach((b) => b.addEventListener('click', () => { homeSel.env = b.dataset.env; paintHome(); }));
   $('homeTide').value = settings.tide;
   // 選單打開時：後面的示範照跑，但不播報（語音、考官聲都關掉）
