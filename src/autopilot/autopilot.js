@@ -180,6 +180,7 @@ function alongDockWind(w) {
   return kn * 0.5144 * (d[0] * f[0] + d[1] * f[1]);
 }
 export const EXAM_KN = 18;
+const TRANSIT_WHEEL = 1.0; // 靠岸回碼頭時的最大舵量（圈）：邊開邊修，不打滿舵
 const phase = (ap, ph) => { ap.ph = ph; ap.tPh = ap.t; };
 const stepIdxOf = (ex, id) => ex.cur.steps.findIndex((s) => s.id === id);
 
@@ -504,7 +505,9 @@ const HANDLERS = {
       const avP = [o.M[0] + v.avoidSide * sA[0] * (wide + 3) + toP1[0] / nP * 15, o.M[1] + v.avoidSide * sA[1] * (wide + 3) + toP1[1] / nP * 15];
       if (v.avoid && (lb.fwd < -4 || distP(M.pos, avP) < 8)) v.avoid = false;
       const aim = v.avoid ? avP : P1;
-      steer(w, fwdWheel(w, bearing(M.pos, aim)));
+      // 第一次進岸：不先原地打滿舵對角度，接到口令就 18 節前進，邊開邊小舵量修正航向
+      const wMax = v.redone ? 3 : TRANSIT_WHEEL;
+      steer(w, clamp(fwdWheel(w, bearing(M.pos, aim)), -wMax, wMax));
       const vT = clamp(0.9 + 0.025 * dl, 0.9, 3.2);
       // 風大時怠速走不動：依對地速度補油（離碼頭還遠，可以加油）
       const ct = creepThrottle(ap, w, v, vT, M, dt, 1500);
@@ -513,11 +516,8 @@ const HANDLERS = {
       if (!v.tGlide && dl < glideDist(b, M.sog, 1.4)) v.tGlide = true;
       if (v.tGlide && M.sog < 0.8 && dl > 6) v.tGlide = false; // 頂風滑不到：再進檔
       v.g = v.tGlide ? 'N' : 'D';
-      // 第一次進岸：跟考試一樣保持 18 節開到 45° 線（重來時才用怠速慢慢開）
-      // 先怠速離開搜救球（球在後方或 15 m 外）才加到 18 節
-      // 船頭大致對準目標（30° 內）才加速，不然 18 節的迴轉半徑太大，會繞著目標打轉
-      const ballClear = (lb.fwd < -4 || distP(M.pos, o.M) > 15) && Math.abs(angleDiff(w.vessel.h, bearing(M.pos, aim))) < 30;
-      if (!v.redone && ballClear) { v.g = 'D'; holdSpeed(ap, w, EXAM_KN, M); } else goSlow(ap, v.redone ? v.g : 'D', ct.rpm);
+      // 第一次進岸：接到口令就固定 18 節開到 45° 線（重來時才用怠速慢慢開）
+      if (!v.redone) { v.g = 'D'; holdSpeed(ap, w, EXAM_KN, M); } else goSlow(ap, v.g, ct.rpm);
       // 到了起點附近，或已經在 45° 線上（橫向偏差小）且過了起點，才開始 45° 進岸
       const sD = sv(o.hD), eL = Math.abs((M.pos[0] - o.cA[0]) * sD[0] + (M.pos[1] - o.cA[1]) * sD[1]);
       if (dl < 8 || ((M.pos[0] - P1[0]) * fD[0] + (M.pos[1] - P1[1]) * fD[1] > 0 && eL < 6)) phase(ap, 'line45');
