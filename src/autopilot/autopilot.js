@@ -200,7 +200,7 @@ export function updateAutopilot(ap, w, ex, dt) {
   // 直線倒車：考官一說「科目完成」就空檔（不用等下一科口令）
   if (it.id === 2 && ex.phase === 'between') { go(ap, 'N'); steer(w, 0); }
   // 人員收救：球靠近舷外機（3 m 內）一律空檔
-  if (it.id === 7 && ex.phase === 'run' && distP(M.stern, w.route.obj.M) < 2.5) go(ap, 'N');
+  if (it.id === 7 && ex.phase === 'run' && distP(M.stern, w.route.obj.M) < 2.05) go(ap, 'N'); // 考試規則：2 m 內不能在檔；2–2.5 m 可以倒車把球推離引擎
   applyGear(ap, w, dt);
 }
 
@@ -361,7 +361,7 @@ const HANDLERS = {
       // 遠處沿接近線；離停點 50 m 內慢慢改成直接看球：讓球在右舷船邊外約 1 m（竿子碰得到、又不會碰到船）
       // 橫風：往球那一側吹 → 船會被吹向球、停下來更會被吹上去，接近線往外移（每 1 m/s 約 0.35 m，最多 2 m）；
       // 往外吹 → 停下來會被吹開、竿子碰不到，接近線往球靠一點（最多 1.1 m：最後減速時還會被吹開約 1 m）
-      const wMargin = clamp(0.35 * crossWind(w, sA), -1.1, 2);
+      const wMargin = clamp(0.35 * crossWind(w, sA), -1.6, 2);
       const eLine = rel[0] * sA[0] + rel[1] * sA[1] + wMargin;
       const ballLat = (o.M[0] - M.pos[0]) * sA[0] + (o.M[1] - M.pos[1]) * sA[1];
       // 橫流：接近線斜著切水流時，停下來會被流往旁邊推 → 往流推開的反方向多靠一點（約 3 秒的漂移）
@@ -387,7 +387,7 @@ const HANDLERS = {
       else if (lb.fwd > 0 && lb.fwd < 20 && lb.stbd < 0 && lb.stbd > -minSide) hT = norm(hT + clamp((minSide + lb.stbd) * 12, 0, 35));
       const slow = M.sog < 2;
       // 重來時剛從倒車換 D：船還在往後退，前進的打舵方向是反的 → 先回正，等船往前走了再修
-      if (w.vessel.u < -0.3) steer(w, 0);
+      if (w.vessel.u < -0.3) steer(w, revWheel(w, norm(o.hA + 180), 0.3)); // 還在後退：用倒車打舵保持船頭方向（不讓風把船頭吹偏）
       else steer(w, clamp(angleDiff(w.vessel.h, hT) / (slow ? 7 : 9) - (slow ? 0.4 : 0.3) * w.vessel.r * R2D, -3, 3));
       const vAlong = M.vg[0] * fA[0] + M.vg[1] * fA[1];
       const hErr = Math.abs(angleDiff(w.vessel.h, hT));
@@ -435,7 +435,7 @@ const HANDLERS = {
     } else if (ap.ph === 'settle') {
       goSlow(ap, 'N'); steer(w, 0);
       // 球往船尾引擎靠近（2.6 m 內）：馬上倒車一點，讓球往船中移（不能等）
-      if (distP(M.stern, o.M) < 2.6 && toLocal(w.vessel, o.M).fwd < 0) { phase(ap, 'nudgeB'); return; }
+      if (distP(M.stern, o.M) < 2.6 && toLocal(w.vessel, o.M).fwd < 0) { phase(ap, 'nudgeB'); return; } // 2 m 內就不能掛檔了，要早一點退
       if (ap.t - ap.tPh < 1.0) return;
       const reach = poleReach({ s: w.vessel, boat: b, o }), zoneMid = -(b.L / 6 + 0.6);
       if (reach.ok && M.sog < 0.3) { const res = poleAttempt(ex, w); if (res.ok) { phase(ap, 'done'); return; } }
@@ -447,8 +447,13 @@ const HANDLERS = {
       const reach = poleReach({ s: w.vessel, boat: b, o }), zoneMid = -(b.L / 6 + 0.6);
       // 倒車時偏尾會把船尾甩向右舷的球：倒車方向往左舷偏一點（船尾離開球）
       // 船還在往前滑（球會被帶往船尾引擎）：倒車加點油先把船停住
-      go(ap, 'R', w.vessel.u > 0.1 ? 1500 : 0); steer(w, revWheel(w, norm(w.vessel.h + 180 + 8), 0.3));
-      if ((reach.fwdOk && reach.fwd > zoneMid - 0.8) || ap.t - ap.tPh > 4 || (M.sog > 0.5 && w.vessel.u < 0) || reach.side < 0.3) phase(ap, 'settle');
+      // 頂流、風把船往前推：怠速倒車可能只是原地不動 → 球沒往船中移就慢慢加油（最多 2500 轉）
+      const lbN = toLocal(w.vessel, o.M);
+      if (v.nbFwd == null || ap.t - ap.tPh < dt * 1.5) { v.nbFwd = lbN.fwd; v.nbT = ap.t; v.nbRpm = 1500; } // 一開始就給 1500 轉：球被流、風往引擎帶時怠速退不動
+      if (ap.t - v.nbT > 1) { if (lbN.fwd - v.nbFwd < 0.2) v.nbRpm = Math.min(2500, Math.max(b.idleRpm, v.nbRpm) + 400); v.nbFwd = lbN.fwd; v.nbT = ap.t; }
+      go(ap, 'R', v.nbRpm); steer(w, revWheel(w, norm(w.vessel.h + 180 + 8), 0.3));
+      const engClear = distP(M.stern, o.M) >= 3.0; // 球離引擎夠遠了才停（不要跟 settle 來回切、一直沒掛上倒檔）
+      if ((reach.fwdOk && reach.fwd > zoneMid - 0.8 && engClear) || (ap.t - ap.tPh > 10 && engClear) || w.vessel.u < -0.8) { v.nbFwd = null; phase(ap, 'settle'); } // 用對水倒退速度判斷（對地速度會被水流風帶高）
     } else if (ap.ph === 'retry') {
       // 沒停好：倒退約 20 m 再沿接近線來一次
       // 倒退路線偏在球的左側（離球 3 m 以上），船尾不會掃到球
@@ -456,9 +461,12 @@ const HANDLERS = {
       const rel = [M.pos[0] - o.stopC[0], M.pos[1] - o.stopC[1]];
       const e = rel[0] * sA[0] + rel[1] * sA[1], e0 = -2.5;
       const sternBall = distP(M.stern, o.M);
-      goSlow(ap, sternBall < 4 && toLocal(w.vessel, o.M).fwd < 0 ? 'N' : 'R', 1500);
+      // 退夠了：先進 D 把後退的速度煞掉（倒車打舵保持船頭），船快停了才開始接近
+      if (!v.rbrake && (distP(M.pos, v.retryFrom) > 14 || -(rel[0] * fA[0] + rel[1] * fA[1]) > 18)) v.rbrake = true;
+      if (v.rbrake) goSlow(ap, 'D', 0);
+      else goSlow(ap, sternBall < 4 && toLocal(w.vessel, o.M).fwd < 0 ? 'N' : 'R', 1500);
       steer(w, revWheel(w, norm(o.hA + 180 + clamp(3 * (e - e0), -30, 30))));
-      if (distP(M.pos, v.retryFrom) > 14 || -(rel[0] * fA[0] + rel[1] * fA[1]) > 18) { v.ei = 0; phase(ap, 'approach'); }
+      if (v.rbrake && w.vessel.u > -0.4) { v.rbrake = false; v.ei = 0; phase(ap, 'approach'); }
     } else if (ap.ph === 'done') { goSlow(ap, 'N'); steer(w, 0); }
   },
 
