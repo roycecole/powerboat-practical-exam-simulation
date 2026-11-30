@@ -308,23 +308,31 @@ export function buildEnvironment(scene, course) {
 }
 
 /**
- * 碼頭區（依路線資料，換潮汐時重建）：浮動碼頭、碰墊、黃色門形框、白色鋼構引橋、停泊的船、目標桿子。
+ * 碼頭區（依路線資料，換潮汐時重建）：浮動碼頭（水藍浮箱、木棧板）、黃色碰墊、繩索欄杆、盆栽、彩色旗桿、黃色門形框、白色鋼構引橋、停泊的船、目標桿子。
  * @returns {THREE.Group}
  */
 export function buildDock(o, course) {
   const grp = new THREE.Group();
   const near = course.bankNearY ?? -4.5;
-  const pontoon = std('#8b8e8a'), pontoonTop = std('#a8aaa3', { roughness: 0.95 }), edge = std('#e9e9e4');
-  const dl = o.dock.x1 - o.dock.x0, W = o.dock.width;
-  // 浮動碼頭：上層甲板 + 下方浮箱（分開，不重疊）
-  grp.add(at(new THREE.Mesh(new THREE.BoxGeometry(dl, 0.12, W), pontoonTop), V((o.dock.x0 + o.dock.x1) / 2, -W / 2, 0.44)));
-  grp.add(at(new THREE.Mesh(new THREE.BoxGeometry(dl, 0.5, W - 0.1), pontoon), V((o.dock.x0 + o.dock.x1) / 2, -W / 2, 0.13)));
-  grp.add(at(new THREE.Mesh(new THREE.BoxGeometry(dl, 0.14, 0.12), edge), V((o.dock.x0 + o.dock.x1) / 2, -0.06, 0.43)));
-  // 碰墊（黑色輪胎）沿著碼頭邊
+  // 依現場照片（戰略駕駛位看出去）：淺水藍色浮箱側面、木棧板甲板、水線上一排黃色方塊碰墊、
+  // 內側木柱＋粗白繩垂成弧形的欄杆、圓柱形黃色高樁與門形框、盆栽、彩色旗桿
+  const pontoon = std('#6fc3c0', { roughness: 0.7 }), pontoonDark = std('#3f8f95', { roughness: 0.8 });
+  const deckTex = canvasTex(256, 64, (g, w, h) => {
+    g.fillStyle = '#9b7653'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#a57f5b' : '#93704e'; g.fillRect(0, i * 8 + 1, w, 6); }
+    g.fillStyle = 'rgba(40,25,15,0.35)'; for (let i = 0; i <= 8; i++) g.fillRect(0, i * 8, w, 1);
+  }, [Math.max(1, (o.dock.x1 - o.dock.x0) / 4), 1]);
+  const deckMat = std('#ffffff', { map: deckTex, roughness: 0.95 });
+  const dl = o.dock.x1 - o.dock.x0, W = o.dock.width, xm = (o.dock.x0 + o.dock.x1) / 2;
+  // 浮動碼頭：木棧板甲板 + 淺水藍浮箱（下緣較深色、吃水線），分開不重疊
+  grp.add(at(new THREE.Mesh(new THREE.BoxGeometry(dl, 0.1, W), deckMat), V(xm, -W / 2, 0.45)));
+  grp.add(at(new THREE.Mesh(new THREE.BoxGeometry(dl, 0.36, W - 0.04), pontoon), V(xm, -W / 2, 0.21)));
+  grp.add(at(new THREE.Mesh(new THREE.BoxGeometry(dl, 0.2, W - 0.1), pontoonDark), V(xm, -W / 2, -0.07)));
+  // 黃色方塊碰墊：靠船那一面水線上，每 3 m 一塊
   {
-    const xs = []; for (let x = o.dock.x0 + 2; x < o.dock.x1; x += 4) xs.push(x);
-    const inst = new THREE.InstancedMesh(new THREE.TorusGeometry(0.28, 0.1, 8, 14), std('#1a1a1a', { roughness: 0.95 }), xs.length);
-    xs.forEach((x, i) => { dummy.position.copy(V(x, 0.06, 0.2)); dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); inst.setMatrixAt(i, dummy.matrix); });
+    const xs = []; for (let x = o.dock.x0 + 1.5; x < o.dock.x1; x += 3) xs.push(x);
+    const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.7, 0.26, 0.16), std('#f4b23a', { roughness: 0.6 }), xs.length);
+    xs.forEach((x, i) => { dummy.rotation.set(0, 0, 0); dummy.position.copy(V(x, 0.09, 0.12)); dummy.updateMatrix(); inst.setMatrixAt(i, dummy.matrix); });
     grp.add(inst);
   }
   // 繫纜樁（藍色）
@@ -334,23 +342,54 @@ export function buildDock(o, course) {
     xs.forEach((x, i) => { dummy.position.copy(V(x, -0.45, 0.64)); dummy.updateMatrix(); inst.setMatrixAt(i, dummy.matrix); });
     grp.add(inst);
   }
-  // 碼頭靠岸那一側的欄杆（深色木柱＋白色繩索，照片）
+  // 碼頭內側欄杆：深色木柱（圓頂）＋粗白繩垂成弧形
   {
-    const xs = []; for (let x = o.dock.x0 + 1; x <= o.dock.x1 - 1; x += 3) xs.push(x);
-    const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.9, 0.16), std('#5a3f2c'), xs.length);
-    const rope = [];
+    const xs = []; for (let x = o.dock.x0 + 1; x <= o.dock.x1 - 1; x += 2.5) xs.push(x);
+    const yR = -W + 0.15, top = 1.25;
+    const inst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.08, 0.09, top - 0.5, 10), std('#5a3f2c', { roughness: 0.7 }), xs.length);
+    const knobs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.1, 10, 8), std('#4a3324', { roughness: 0.6 }), xs.length);
+    const ropeMat = std('#f6f3ea', { roughness: 0.9 });
     xs.forEach((x, i) => {
-      dummy.position.copy(V(x, -W + 0.15, 0.95)); dummy.updateMatrix(); inst.setMatrixAt(i, dummy.matrix);
-      if (i < xs.length - 1) for (let k = 0; k < 3; k++) { const a = k / 3, b = (k + 1) / 3; rope.push(V(x + 3 * a, -W + 0.15, 1.2 - 0.15 * Math.sin(Math.PI * a)), V(x + 3 * b, -W + 0.15, 1.2 - 0.15 * Math.sin(Math.PI * b))); }
+      dummy.rotation.set(0, 0, 0);
+      dummy.position.copy(V(x, yR, (top + 0.5) / 2)); dummy.updateMatrix(); inst.setMatrixAt(i, dummy.matrix);
+      dummy.position.copy(V(x, yR, top + 0.03)); dummy.updateMatrix(); knobs.setMatrixAt(i, dummy.matrix);
+      if (i < xs.length - 1) {
+        const x2 = xs[i + 1], pts = [];
+        for (let k = 0; k <= 8; k++) { const t = k / 8; pts.push(V(x + (x2 - x) * t, yR, top - 0.1 - 0.32 * Math.sin(Math.PI * t))); }
+        grp.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.035, 6), ropeMat));
+      }
     });
-    grp.add(inst);
-    grp.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(rope), new THREE.LineBasicMaterial({ color: '#f4f1e6' })));
+    grp.add(inst, knobs);
   }
-  // 黃色門形框（照片：方框、有斜頂的框），跨在浮動碼頭上
+  // 盆栽（照片：碼頭上一盆盆綠色植物），避開引橋、門形框
+  {
+    const r = rng(77), pot = std('#5d4a3a', { roughness: 0.9 }), leaf = std('#4f8a3a', { roughness: 0.85 }), leaf2 = std('#6aa447', { roughness: 0.85 });
+    const avoid = [o.gangwayX, ...(o.frames || []).map((f) => f.x)].filter((v) => v != null);
+    for (let x = o.dock.x0 + 2.2; x < o.dock.x1 - 1; x += 4.2) {
+      if (avoid.some((ax) => Math.abs(ax - x) < 3)) continue;
+      const pg = new THREE.Group();
+      pg.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.22, 0.45, 12), pot), new THREE.Vector3(0, 0.22, 0)));
+      for (let k = 0; k < 4; k++) {
+        const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28 + r() * 0.18, 0), k % 2 ? leaf : leaf2);
+        m.position.set((r() - 0.5) * 0.4, 0.62 + r() * 0.45, (r() - 0.5) * 0.4); pg.add(m);
+      }
+      pg.position.copy(V(x, -W + 0.55, 0.5)); grp.add(pg);
+    }
+  }
+  // 彩色旗桿（照片：紫、紅、綠、藍），立在離引橋較遠那一端的內側
+  {
+    const far = o.gangwayX != null && Math.abs(o.gangwayX - o.dock.x0) < Math.abs(o.gangwayX - o.dock.x1) ? 1 : -1;
+    const end = far > 0 ? o.dock.x1 : o.dock.x0;
+    ['#7a5aa6', '#d0503c', '#4f9a52', '#3b7fd1'].forEach((c, i) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 5.5, 12), std(c, { roughness: 0.5 }));
+      grp.add(at(pole, V(end - far * (1.2 + i * 2.4), -W + 0.4, 0.5 + 2.75)));
+    });
+  }
+  // 黃色門形框（照片：圓管方框、有斜頂的框），跨在浮動碼頭上
   const yellow = std('#f2c318', { roughness: 0.55 });
   const beam = (a, b, s = 0.45) => {
     const d = new THREE.Vector3().subVectors(b, a), len = d.length();
-    const m = new THREE.Mesh(new THREE.BoxGeometry(s, len, s), yellow);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(s / 2, s / 2, len + s * 0.5, 14), yellow);
     m.position.copy(a).addScaledVector(d, 0.5);
     m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
     grp.add(m);
