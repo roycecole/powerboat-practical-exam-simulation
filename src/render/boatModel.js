@@ -328,7 +328,7 @@ export function buildBoat(boat, key) {
   }
   const hub = cyl(0.05, 0.055, 0.06, black, 0, 0, -0.02, 20); hub.rotation.x = Math.PI / 2; wheel.add(hub);
   const cap = cyl(0.03, 0.03, 0.01, steel, 0, 0, 0.012, 16); cap.rotation.x = Math.PI / 2; wheel.add(cap);
-  wheel.add(box(0.03, 0.03, 0.03, M('#ad2a8d'), 0, 0.19, 0.012)); // 正舵記號
+  wheel.add(box(0.03, 0.03, 0.03, M('#e8622a'), 0, 0.19, 0.012)); // 正舵記號（橘色）
   const wheelMount = new THREE.Group();
   wheelMount.position.set(helmX, dashTop - 0.3, conZ + 0.3);
   wheelMount.rotation.x = -0.45;
