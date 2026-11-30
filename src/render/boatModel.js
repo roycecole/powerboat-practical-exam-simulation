@@ -56,30 +56,32 @@ function flat(pts, y, mat) {
 }
 
 /**
- * 數位轉速表（Canvas 貼圖）：黑底液晶、白色大數字，跟實船一樣只有轉速，沒有時速表
- * 顯示取到 10 rpm，數字變了才重畫
+ * 數位圓形儀表（Canvas 貼圖）：跟實船一樣只有這一個錶，黑底圓錶面、白色大數字顯示船速（節）
+ * 顯示取到 0.1 節，數字變了才重畫
  */
-function makeDigitalTach() {
+function makeDigitalSpeedo() {
   const c = document.createElement('canvas');
-  c.width = 256; c.height = 128;
+  c.width = c.height = 256;
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   let shown = null;
-  const draw = (rpm) => {
-    const v = Math.max(0, Math.round(rpm / 10) * 10);
+  const draw = (kn) => {
+    const v = Math.max(0, Math.round(kn * 10) / 10);
     if (v === shown) return;
     shown = v;
     const g = c.getContext('2d');
-    g.fillStyle = '#05080a'; g.fillRect(0, 0, 256, 128);
-    const grd = g.createLinearGradient(0, 0, 0, 128);
-    grd.addColorStop(0, '#16201f'); grd.addColorStop(1, '#0b1211');
-    g.fillStyle = grd; g.fillRect(8, 8, 240, 112);
-    g.fillStyle = '#f4f7f2'; g.textAlign = 'right'; g.textBaseline = 'alphabetic';
-    g.font = 'bold 84px "DIN Alternate", "Roboto Mono", ui-monospace, monospace';
-    g.fillText(String(v), 236, 96);
-    g.fillStyle = '#9fb0ad'; g.font = 'bold 18px sans-serif'; g.textAlign = 'left';
-    g.fillText('RPM', 16, 112);
+    g.clearRect(0, 0, 256, 256);
+    g.fillStyle = '#05080a'; g.beginPath(); g.arc(128, 128, 127, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#c9ced2'; g.lineWidth = 6; g.beginPath(); g.arc(128, 128, 120, 0, Math.PI * 2); g.stroke();
+    const grd = g.createRadialGradient(128, 110, 10, 128, 128, 110);
+    grd.addColorStop(0, '#1b2624'); grd.addColorStop(1, '#0a100f');
+    g.fillStyle = grd; g.beginPath(); g.arc(128, 128, 108, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#f4f7f2'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    g.font = 'bold 92px "DIN Alternate", "Roboto Mono", ui-monospace, monospace';
+    g.fillText(v.toFixed(1), 128, 150);
+    g.fillStyle = '#9fb0ad'; g.font = 'bold 24px sans-serif';
+    g.fillText('KNOTS', 128, 196);
     tex.needsUpdate = true;
   };
   draw(0);
@@ -335,18 +337,20 @@ export function buildBoat(boat, key) {
     // 滅火器（駕駛台右下）
     g.add(cyl(0.07, 0.07, 0.42, steel, helmX + 0.45, floorY + 0.22, conZ + 0.25, 14));
   }
-  // 數位轉速表（實船只有這一個儀表，考生看它對齊 18 節轉速）：168 在駕駛正前方（對準參考物），戰略在駕駛台右側
-  const tach = makeDigitalTach();
+  // 數位圓形儀表（實船只有這一個錶，顯示每小時幾海浬）：168 在駕駛正前方（對準參考物），戰略在駕駛台右側
+  const speedo = makeDigitalSpeedo();
   const tachX = isS ? helmX + 0.28 : helmX;
   const nrm = new THREE.Vector3(0, Math.sin(0.75), Math.cos(0.75));
-  const tachMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.08), new THREE.MeshBasicMaterial({ map: tach.tex }));
+  const tachMesh = new THREE.Mesh(new THREE.CircleGeometry(0.08, 40), new THREE.MeshBasicMaterial({ map: speedo.tex }));
   tachMesh.position.set(tachX, dashTop + 0.075, conZ - 0.12);
   tachMesh.rotation.x = -0.75;
   g.add(tachMesh);
-  // 錶殼：黑色外框在錶面正後方
-  const tachCase = box(0.185, 0.105, 0.05, black, 0, 0, 0);
-  tachCase.position.copy(tachMesh.position).addScaledVector(nrm, -0.026);
-  tachCase.rotation.x = -0.75; g.add(tachCase);
+  const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.084, 0.008, 6, 40), steel);
+  bezel.position.copy(tachMesh.position); bezel.rotation.x = -0.75; g.add(bezel);
+  // 錶殼在錶面正後方（沿錶面法線往後），不會擋到錶面
+  const tachCase = cyl(0.088, 0.088, 0.06, black, 0, 0, 0, 24);
+  tachCase.position.copy(tachMesh.position).addScaledVector(nrm, -0.036);
+  tachCase.rotation.x = Math.PI / 2 - 0.75; g.add(tachCase);
 
   // ---------- 方向盤 ----------
   const wheel = new THREE.Group();
@@ -488,5 +492,5 @@ export function buildBoat(boat, key) {
   const aimRef = isS ? new THREE.Vector3(0, gunY + 0.1, -L / 2) : tachMesh.position.clone();
   // 回頭看的位置：轉身走到艙門口（艙後緣），頂棚邊緣才不會擋到地平線
   const backEye = new THREE.Vector3(helmX * 0.5, floorY + boat.helmEye.z + 0.05, cr + 0.35);
-  return { group: g, eye, backEye, wheel, lever, outboard, tach, aimRef, gunY };
+  return { group: g, eye, backEye, wheel, lever, outboard, speedo, aimRef, gunY };
 }

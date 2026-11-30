@@ -4,6 +4,7 @@
 // 下游（+x）大直橋（白色單拱、紅色鋼索）、細長高樓、劍潭山上的圓山大飯店；上游（−x）麥帥橋與高樓。
 
 import * as THREE from 'three';
+import { groundVelocity } from '../physics/vessel.js';
 import { buildBoat } from './boatModel.js';
 import { buildEnvironment, buildDock, buildBuoy } from './environment3d.js';
 import { createVr } from './vr.js';
@@ -241,12 +242,14 @@ export function createScene3D(canvas, course) {
     // 船尾航跡（白浪）與船頭浪：跟著船的位置與航向，貼在水面，不跟著船身俯仰
     updateWake(world, dt);
 
-    // 方向盤、單桿、舷外機、轉速表
+    // 方向盤、單桿、舷外機、儀表（對地船速）
     boatParts.wheel.rotation.z = -controls.wheel * Math.PI * 2;
     boatParts.lever.rotation.x = -controls.lever * 0.7;
     boatParts.outboard.rotation.y = world.last.rudder;
     if (t - lastTach > 0.1) {
-      lastTach = t; boatParts.tach.draw(engine.rpm);
+      lastTach = t;
+      const vg = world.moored ? [0, 0] : groundVelocity(world.vessel, world.last.current);
+      boatParts.speedo.draw(Math.hypot(vg[0], vg[1]) / 0.5144);
     }
 
     // VR：頭部固定在駕駛座眼睛位置
