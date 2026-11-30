@@ -14,7 +14,7 @@ export const TUNING = {
   revDragK: 3.0,      // 倒車時縱向阻力倍數（船尾頂水）
   revThrustEff: 0.6,  // 倒車推力效率
   xp: -0.45,          // 舷外機位置（船長比例，負＝船尾）
-  luArea: 0.02, luCLa: 2.5, // 機腳（下齒輪箱）舵力
+  luArea: 0.05, luCLa: 2.5, // 機腳（下齒輪箱）舵力：18 節滿舵半徑約戰略 17 m、168 10 m
   swayLinK: 1.5, swayQuadK: 1.0,
   yawA: 0.012, yawB: 0.015, yawU0: 0.3, yawRRK: 0.5,
   addedMassU: 1.08, addedMassV: 1.6, addedIz: 1.4,

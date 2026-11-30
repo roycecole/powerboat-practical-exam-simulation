@@ -98,38 +98,41 @@ export function buildRoute(tide, boat, C) {
   // 3 S 型：先往外側（離開碼頭）出去，再往碼頭側靠，第 1 顆從碼頭側通過
   const i3 = item(3, '草稿');
   const sideIn = m === 1 ? '左' : '右', b1 = m === 1 ? '右' : '左', b2 = m === 1 ? '左' : '右', outDir = m === 1 ? '右' : '左';
-  const sPts = [[bx, revY], [bx - 10, revY + 3], [bx - 22, revY + 10], [bx - 36, 27.5], [62, 24.5], [44, 23.2], [30, 23], [15, 30], [0, 37], [-15, 30], [-30, 23], [-45, 24], [-52, 24]].map((p) => P(p[0], p[1]));
+  // S 型（18 節）：浮球相距約 60 m，第 1、3 顆從碼頭側、第 2 顆從外側
+  const sPts = [[bx, revY], [bx - 10, revY + 3], [bx - 24, revY + 9], [72, 27], [52, 25], [30, 23], [0, 30], [-30, 37], [-60, 30], [-90, 23], [-108, 25], [-120, 25], [-130, 25]].map((p) => P(p[0], p[1])); // 出 S 後拉直，準備第一個 90 度
   seg(i3, 'fwd', posesFromPath(catmull(sPts, 10), 'fwd'), 10);
   cp(i3, P(bx - 16, revY + 6), `科目完成後，往${outDir}（外側）出去準備 S 型`);
-  cp(i3, P(bx - 40, 26.5), `再往${sideIn}（碼頭側）靠，準備第 1 顆`);
+  cp(i3, P(60, 23), `再往${sideIn}（碼頭側）靠，準備第 1 顆（保持 18 節）`);
   cp(i3, P(30, 23), `第 1 顆：球在${b1}舷${m === 1 ? '' : '（左進）'}，提早轉舵`);
-  cp(i3, P(0, 37), `第 2 顆：球在${b2}舷（船走外側），過球就回舵`);
-  cp(i3, P(-30, 23), `第 3 顆：球在${b1}舷，頂流往前出`);
-  i3.done = pose(P(-52, 24), hB); i3.doneText = '通過第 3 顆浮球';
+  cp(i3, P(-30, 37), `第 2 顆：球在${b2}舷（船走外側），過球就回舵`);
+  cp(i3, P(-90, 23), `第 3 顆：球在${b1}舷，頂流往前出`);
+  i3.done = pose(P(-130, 25), hB); i3.doneText = '通過第 3 顆浮球';
 
-  // 4、5 兩次 90 度轉向
+  // 4、5 兩次 90 度轉向（18 節，轉彎半徑約 C.turnRadius）
+  const TR = C.turnRadius ?? 18;
   const i4 = item(4, '口訣');
-  seg(i4, 'fwd', posesFromPath(line(P(-52, 24), P(-62, 24), 4), 'fwd'), 9);
-  const a4 = arcTurn(P(-62, 33), 9, H(270), m * 90); seg(i4, 'fwd', a4, 6);
-  cp(i4, P(-55, 24), `喊「${turnR} 90 度」`); cp(i4, P(-62, 24), `喊「${turnR}滿舵」，轉滿 3 圈`);
+  seg(i4, 'fwd', posesFromPath(line(P(-130, 25), P(-142, 25), 4), 'fwd'), 9);
+  const a4 = arcTurn(P(-142, 25 + TR), TR, H(270), m * 90); seg(i4, 'fwd', a4, 6);
+  cp(i4, P(-134, 25), `喊「${turnR} 90 度」`); cp(i4, P(-142, 25), `喊「${turnR}滿舵」，轉滿 3 圈`);
   cp(i4, [a4[a4.length - 5].x, a4[a4.length - 5].y], '接近新航向，提前回舵');
   cp(i4, [a4[a4.length - 1].x, a4[a4.length - 1].y], '喊「90 度到」');
   i4.done = a4[a4.length - 1]; i4.doneText = '航向轉到位（±5°）、舵回正';
 
   const i5 = item(5, '口訣');
-  seg(i5, 'fwd', posesFromPath(line(P(-71, 33), P(-71, 46), 6), 'fwd'), 9);
-  const a5 = arcTurn(P(-62, 46), 9, H(0), m * 90); seg(i5, 'fwd', a5, 6);
-  cp(i5, P(-71, 40), `喊「${turnR} 90 度」`); cp(i5, P(-71, 46), `喊「${turnR}滿舵」，轉滿 3 圈`);
+  const t5y0 = 25 + TR, t5y1 = t5y0 + 12;
+  seg(i5, 'fwd', posesFromPath(line(P(-142 - TR, t5y0), P(-142 - TR, t5y1), 6), 'fwd'), 9);
+  const a5 = arcTurn(P(-142, t5y1), TR, H(0), m * 90); seg(i5, 'fwd', a5, 6);
+  cp(i5, P(-142 - TR, t5y0 + 6), `喊「${turnR} 90 度」`); cp(i5, P(-142 - TR, t5y1), `喊「${turnR}滿舵」，轉滿 3 圈`);
   cp(i5, [a5[a5.length - 5].x, a5[a5.length - 5].y], '接近新航向，提前回舵');
   cp(i5, [a5[a5.length - 1].x, a5[a5.length - 1].y], '喊「90 度到」');
   i5.done = a5[a5.length - 1]; i5.doneText = '航向轉到位（±5°）、舵回正';
 
-  // 6 直線加速
+  // 6 直線加速：航道就在第二次 90 度轉完的那條線上
   const i6 = item(6, '口訣');
-  const AY = C.accelY, a6e = P(C.mobX, AY);
-  seg(i6, 'fwd', posesFromPath(line(P(-62, AY), a6e, 40), 'fwd'), 34);
-  cp(i6, P(-50, AY), '喊「直線加速」'); cp(i6, P(-25, AY), '船頭對準最高大樓');
-  cp(i6, P(60, AY), `加速並維持約 ${boat.vAccelKn} 節`); cp(i6, a6e, '經過搜救球：考官說「科目完成」');
+  const AY = t5y1 + TR, a6e = P(C.mobX, AY);
+  seg(i6, 'fwd', posesFromPath(line(P(-142, AY), a6e, 40), 'fwd'), 34);
+  cp(i6, P(-130, AY), '喊「直線加速」'); cp(i6, P(-100, AY), '船頭對準最高大樓，對準了才加速');
+  cp(i6, P(40, AY), `加速並維持約 ${boat.vAccelKn} 節`); cp(i6, a6e, '經過搜救球：考官說「科目完成」');
   i6.done = pose(a6e, H(90)); i6.doneText = '船身經過搜救球正橫';
 
   // 7 人員收救
@@ -137,7 +140,8 @@ export function buildRoute(tide, boat, C) {
   seg(i7, 'fwd', posesFromPath(line(a6e, P(C.uturnX, AY), 10), 'fwd'), 20);
   const uC = P(C.uturnX, AY + C.uturnR);
   const ut = arcTurn(uC, C.uturnR, H(90), -m * 180); seg(i7, 'fwd', ut, 18);
-  const M = P(C.mobX, AY + C.mobOffset), hA = H(240);
+  // 接近方向：從迴轉出口斜斜回到球的右舷（頂流）
+  const M = P(C.mobX, AY + C.mobOffset), hA = H(270 - Math.round(Math.atan2(2 * C.uturnR - C.mobOffset + 6, C.uturnX - C.mobX - 20) * 180 / Math.PI));
   // 停船點：球在右舷後段（船尾前約 L/3），離船殼約 1.3 m，離舷外機 3 m 以上
   const stopC = sub(add(M, mul(fv(hA), L / 6 + 0.6)), mul(sv(hA), B / 2 + 1.3));
   const Uend = [ut[ut.length - 1].x, ut[ut.length - 1].y];

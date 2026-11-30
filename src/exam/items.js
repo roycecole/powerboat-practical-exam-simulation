@@ -120,7 +120,7 @@ export const ITEMS = [
       }
       v.prevX = c.s.x;
     },
-    done: (c) => c.it.v.n >= 3 && (c.s.x - c.o.buoys[2].p[0]) * -c.m >= 10,
+    done: (c) => c.it.v.n >= 3 && (c.s.x - c.o.buoys[2].p[0]) * -c.m >= 25, // 過第 3 顆後拉直一段才算完成
   },
 
   // 4 90 度轉向（一）
@@ -142,7 +142,8 @@ export const ITEMS = [
       v.maxKn = Math.max(v.maxKn, c.M.sogKn);
       // 要先對準目標才加速：還沒完成「對準」這一步就把油門加上去
       const aimIdx = c.it.steps.findIndex((s) => s.id === 'aim');
-      if (c.it.stepIdx <= aimIdx && c.gear === 'D' && c.rpm > c.boat.idleRpm + 1500) c.pen(2, '還沒對準目標就加速', 'aimfirst');
+      // 考試平常 18 節；還沒對準就超過 20 節＝提早加速
+      if (c.it.stepIdx <= aimIdx && c.M.sogKn > 20) c.pen(2, '還沒對準目標就加速', 'aimfirst');
       if (c.M.sogKn >= target - 1.5) v.reached = true;
       if (v.reached && !v.passed && c.M.sogKn < target - 5) c.pen(3, '還沒經過搜救球就提早減速', 'early');
       if (v.reached && absErr(c.s.h, c.o.accelH) > 10) c.pen(2, '加速時航向偏差超過 10°', 'heading');

@@ -25,23 +25,22 @@
       "red": false
     },
     {
-      "x": 0,
+      "x": -30,
       "y": 30,
       "red": true
     },
     {
-      "x": -30,
+      "x": -90,
       "y": 30,
       "red": false
     }
   ],
   "buoyRadius": 0.3,
   "mobRadius": 0.25,
-  "accelY": 55,
   "mobX": 195,
-  "mobOffset": 30,
+  "mobOffset": 22,
   "uturnX": 300,
-  "uturnR": 38,
+  "uturnR": 20,
   "defaultTide": "flood",
   "backX": 110,
   "landmarks": {
@@ -95,5 +94,8 @@
     "y": -3.4,
     "spacing": 3.6,
     "count": 6
-  }
+  },
+  "buoysNote": "S 型浮球相距約 60 m（考試船速 18 節，戰略滿舵迴轉半徑約 17 m）",
+  "turnRadius": 18,
+  "examSpeedKn": 18
 }

@@ -11,7 +11,7 @@
     "maxRpm": 6000,
     "revMaxRpm": 3000,
     "vMaxKn": 33,
-    "vAccelKn": 26,
+    "vAccelKn": 24,
     "vTurnKn": 18,
     "deltaMaxDeg": 35,
     "wheelTurns": 3,

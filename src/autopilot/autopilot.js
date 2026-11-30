@@ -63,6 +63,13 @@ function applyGear(ap, w, dt) {
   if ((!needDwell || e.time - e.neutralSince >= 0.7) && e.rpm < b.idleRpm + 220) c.lever = leverFor(want.gear, b.idleRpm, b);
 }
 const go = (ap, gear, rpm = 0) => { ap.want = { gear, rpm }; };
+/** 定速：依對地速度修正油門（考試一律 18 節，直線加速 24 節） */
+function holdSpeed(ap, w, kn, M) {
+  const err = kn - M.sogKn;
+  ap.spdI = clamp((ap.spdI || 0) + err * 60 / 120, -1500, 1500);
+  go(ap, 'D', clamp(rpmForSpeed(w.boat, kn) + 120 * err + ap.spdI, w.boat.idleRpm, w.boat.maxRpm));
+}
+export const EXAM_KN = 18;
 const phase = (ap, ph) => { ap.ph = ph; ap.tPh = ap.t; };
 const stepIdxOf = (ex, id) => ex.cur.steps.findIndex((s) => s.id === id);
 
@@ -170,8 +177,8 @@ const HANDLERS = {
   3(ap, w, ex, M) {
     const pts = (ap.v.pts ||= segPts(w.route, 3));
     // 約 4.5 節（對水）繞 S；看前方距離隨速度加長，減少過頭
-    go(ap, 'D', Math.min(w.boatKey === 's168' ? 1050 : 1150, rpmForSpeed(w.boat, 4.5)));
-    follow(ap, w, pts, { look: 6 + 0.8 * M.sog });
+    holdSpeed(ap, w, EXAM_KN, M);
+    follow(ap, w, pts, { look: 5 + 1.2 * M.sog });
   },
 
   // 4、5 90 度轉向
@@ -188,7 +195,7 @@ const HANDLERS = {
     const hold = (hT, k = 9, d = 0.14) => steer(w, clamp(angleDiff(w.vessel.h, hT) / k - d * w.vessel.r * R2D, -3, 3));
     if (ap.ph === 'start') phase(ap, 'line');
     if (ap.ph === 'line') {
-      go(ap, 'D', rpmForSpeed(w.boat, 5));
+      holdSpeed(ap, w, EXAM_KN, M);
       hold(lineH(15));
       if (Math.abs(e) < 3 && Math.abs(angleDiff(w.vessel.h, hL)) < 8) phase(ap, 'align');
       return;
@@ -196,7 +203,7 @@ const HANDLERS = {
     if (ap.ph === 'align') {
       // 慢速把船頭對準最高大樓，穩住 1 秒才加速
       const err = angleDiff(w.vessel.h, bearing(M.bow, o.tower));
-      go(ap, 'D', 1100);
+      holdSpeed(ap, w, EXAM_KN, M);
       hold(norm(w.vessel.h + err), 6, 0.3);
       const steady = Math.abs(err) <= 2.5 && Math.abs(w.vessel.r * R2D) < 1.5 && ex.cur.stepIdx >= 1;
       v.steadyT = steady ? (v.steadyT || 0) + 1 / 120 : 0;
@@ -204,7 +211,7 @@ const HANDLERS = {
       return;
     }
     // 加速中：看遠一點、舵打小一點，保持直線
-    go(ap, 'D', rpmForSpeed(w.boat, w.boat.vAccelKn + 1.2));
+    holdSpeed(ap, w, w.boat.vAccelKn + 0.8, M);
     hold(lineH(Math.max(40, M.sog * 5)), 12, 0.3);
   },
 
@@ -216,7 +223,7 @@ const HANDLERS = {
     if (ap.ph === 'decel') {
       // 考官說科目完成：立刻收油到空檔，降到約 18 節再掛回 18 節轉速
       if (M.sogKn <= 18.5) v.at18 = true;
-      if (v.at18) go(ap, 'D', rpm18); else go(ap, 'N');
+      if (v.at18) holdSpeed(ap, w, EXAM_KN, M); else go(ap, 'N');
       if (follow(ap, w, v.decel, { look: 25 }) < 6) { phase(ap, 'uturn'); ap.idx = 0; }
     } else if (ap.ph === 'uturn') {
       // 迴轉後段收油，出彎就慢下來準備接近
@@ -303,9 +310,10 @@ const HANDLERS = {
     } else if (ap.ph === 'hold') {
       const e = (M.pos[0] - o.waitP[0]) * fA[0] + (M.pos[1] - o.waitP[1]) * fA[1];
       const vAlong = M.vg[0] * fA[0] + M.vg[1] * fA[1];
-      if (e > 1.5 || vAlong > 0.35) go(ap, 'R', 0);
-      else if (e < -2.5 || vAlong < -0.35) go(ap, 'D', 0);
-      else if (Math.abs(vAlong) < 0.12) go(ap, 'N');
+      // 待命：位置差 4 m 內就空檔漂著，少動檔位
+      if (e > 4 || vAlong > 0.5) go(ap, 'R', 0);
+      else if (e < -5 || vAlong < -0.5) go(ap, 'D', 0);
+      else if (Math.abs(vAlong) < 0.15) go(ap, 'N');
       const g = w.engine.gear;
       steer(w, g === 'D' ? fwdWheel(w, o.hA) : g === 'R' ? revWheel(w, norm(o.hA + 180)) : 0);
       if (ex.cur.v.cmd) { phase(ap, 'transit'); ap.idx = 0; }
@@ -399,16 +407,22 @@ function turnHandler(ap, w, ex, M, key, straightFirst) {
   const prevH = key === 'turn1H' ? w.route.items[4].segs[0].poses[0].h : o.turn1H;
   const lockIdx = stepIdxOf(ex, 'fullLock');
   if (ap.ph === 'start') phase(ap, 'approach');
-  go(ap, 'D', w.boatKey === 's168' ? 1050 : 1150);
+  holdSpeed(ap, w, EXAM_KN, M);
   if (ap.ph === 'approach') {
     steer(w, fwdWheel(w, prevH));
     const ready = ex.cur.stepIdx >= lockIdx;
-    const far = straightFirst ? ex.cur.dist >= 10 : ap.t - ap.tPh > 1.5;
-    if (ready && far) phase(ap, 'turn');
+    const far = straightFirst ? ex.cur.dist >= 6 : ap.t - ap.tPh > 0.8;
+    // 安全：快到對岸就不再等，直接轉
+    const nearBank = w.vessel.y > o.bankFarY - 45;
+    // 18 節再轉（從靜止開始練單科時先加速）
+    const steady = Math.abs(angleDiff(w.vessel.h, prevH)) < 15 && Math.abs(w.vessel.r * R2D) < 8;
+    if (ready && ((far && steady && M.sogKn >= EXAM_KN - 2.5) || nearBank)) phase(ap, 'turn');
   } else if (ap.ph === 'turn') {
     steer(w, sign * 3);
-    const lead = w.boatKey === 's168' ? 32 : 26;
-    if (Math.abs(angleDiff(w.vessel.h, target)) <= lead) phase(ap, 'ease');
+    if (Math.abs(w.controls.wheel) >= 2.95) v.full = true; // 一定要先轉到滿舵
+    // 18 節轉得快：依角速度提早回舵（舵輪回正要 1–2 秒）
+    const lead = 4 + 1.45 * Math.abs(w.vessel.r * R2D);
+    if (v.full && Math.abs(angleDiff(w.vessel.h, target)) <= lead) phase(ap, 'ease');
   } else {
     steer(w, fwdWheel(w, target));
   }

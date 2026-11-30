@@ -46,8 +46,9 @@ test('迴轉半徑：168 比戰略小；高速比低速大', () => {
   assert.ok(cLow < sLow, `168 ${cLow} < 戰略 ${sLow}`);
   assert.ok(sLow > 9 && sLow < 20, `戰略低速 ${sLow}`);
   assert.ok(cLow > 5 && cLow < 13, `168 低速 ${cLow}`);
-  assert.ok(sHigh > sLow * 1.5 && sHigh < 45, `戰略 18 節 ${sHigh}`);
-  assert.ok(cHigh > cLow * 1.5, `168 18 節 ${cHigh}`);
+  // 18 節滿舵：約 1.5–2 個船身（考試 S 型、90 度轉向都用 18 節）
+  assert.ok(sHigh > sLow * 1.2 && sHigh > 12 && sHigh < 24, `戰略 18 節 ${sHigh}`);
+  assert.ok(cHigh > cLow * 1.2 && cHigh < sHigh, `168 18 節 ${cHigh}`);
 });
 
 test('方向盤右轉、前進 → 船頭右轉（順時針）', () => {
