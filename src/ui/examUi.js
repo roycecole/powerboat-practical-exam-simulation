@@ -1,4 +1,4 @@
-// 考試畫面：口訣卡（目前科目、步驟、計時、扣分）、考官與考生字幕、喊話鈕與竿子鈕的狀態。
+// 考試畫面：口訣卡（目前科目、步驟、目前這一步的動作目的與注意事項、計時、扣分）、考官與考生字幕、喊話鈕與竿子鈕的狀態。
 
 import { examView } from '../exam/exam.js';
 import { ITEM_NAMES, EXAM_ITEMS } from '../course/route.js';
@@ -67,7 +67,9 @@ export function createExamUi({ speech, toast }) {
     const key = v.id + '|' + v.steps.map((s) => s.state).join(',');
     if (key !== lastKey) {
       lastKey = key;
-      el.steps.innerHTML = v.steps.map((s) => `<li class="${s.state}">${esc(s.text)}</li>`).join('');
+      const tips = (s) => s.state !== 'current' ? ''
+        : (s.why ? `<span class="exwhy"><b>目的</b>${esc(s.why)}</span>` : '') + (s.warn ? `<span class="exwarn"><b>注意</b>${esc(s.warn)}</span>` : '');
+      el.steps.innerHTML = v.steps.map((s) => `<li class="${s.state}">${esc(s.text)}${tips(s)}</li>`).join('');
       el.note.textContent = v.note || '';
       el.note.hidden = !v.note;
       el.steps.querySelector('.current')?.scrollIntoView({ block: 'nearest' });

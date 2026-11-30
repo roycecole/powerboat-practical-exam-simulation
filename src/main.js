@@ -3,7 +3,7 @@
 import { drainEvents, DT } from './physics/world.js';
 import { ITEM_NAMES, EXAM_ITEMS, FIRST_ITEM, LAST_ITEM } from './course/route.js';
 import { createSim, restart, simStep, retryItem } from './sim/runner.js';
-import { callout, poleAttempt } from './exam/exam.js';
+import { callout, poleAttempt, mnemonicText } from './exam/exam.js';
 import { createExamUi } from './ui/examUi.js';
 import { createScoreCard } from './ui/scoreCard.js';
 import { createSpeech } from './audio/speech.js';
@@ -282,6 +282,34 @@ async function main() {
   toggleCard(settings.showCard);
   $('btnCard').addEventListener('click', () => toggleCard());
   $('chkCard').addEventListener('change', (e) => toggleCard(e.target.checked));
+  // 口訣全文：複製、下載文字檔（依目前船型、靠岸邊代入左右）
+  const mnCondition = () => `${boats[settings.boat].name}・${settings.tide === 'flood' ? '右靠・漲潮' : '左靠・退潮'}`;
+  const mnText = () => mnemonicText(mnemonics, sim.world.route, sim.world.boat, mnCondition());
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch { /* 沒有剪貼簿權限：改用舊方法 */ }
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    ta.remove();
+    return ok;
+  }
+  function downloadText(text, name) {
+    // 加 BOM：Windows 記事本、舊版 Excel 也能正確讀中文
+    const url = URL.createObjectURL(new Blob(['\ufeff' + text.replace(/\n/g, '\r\n')], { type: 'text/plain;charset=utf-8' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: name });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  document.querySelectorAll('[data-mn]').forEach((b) => b.addEventListener('click', async () => {
+    if (b.dataset.mn === 'copy') {
+      fb.toast(await copyText(mnText()) ? `已複製口訣（${mnCondition()}）` : '這個瀏覽器不能複製，請改用下載文字檔', 'ok');
+    } else {
+      downloadText(mnText(), `動力小船口訣_${mnCondition().replace(/・/g, '_')}.txt`);
+      fb.toast('已下載口訣文字檔', 'ok');
+    }
+  }));
   bindCheck('chkSpeech', 'speech', (v) => { speech.state.enabled = v; if (!v) speech.stop(); });
   bindCheck('chkAutoLook', 'autoLook');
   if (!speech.state.supported) $('speechNote').textContent = '這個瀏覽器沒有語音合成，只顯示字幕。';

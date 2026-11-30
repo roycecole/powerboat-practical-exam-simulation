@@ -18,8 +18,30 @@ export function textVars(route, boat) {
   return {
     R: route.turnR, U: route.awayDir, shore: route.shoreDir, off: route.offDir,
     sideIn: m === 1 ? '左' : '右', b1: m === 1 ? '右' : '左', b2: m === 1 ? '左' : '右',
-    left: m === 1 ? '' : '（左進）', v: String(boat.vAccelKn), aimSide: m === 1 ? '左' : '右', out: m === 1 ? '右' : '左',
+    left: m === 1 ? '' : '（左進）', v: String(boat.vAccelKn), out: m === 1 ? '右' : '左',
   };
+}
+
+/**
+ * 口訣全文（考試 8 科）：依目前船型、靠岸邊代入左右，給「複製」與「下載文字檔」用
+ * @param {object} mnemonics data/mnemonics.json
+ * @param {string} condition 例如「168・右靠・漲潮」
+ */
+export function mnemonicText(mnemonics, route, boat, condition) {
+  const vars = textVars(route, boat), out = [];
+  out.push(`動力小船術科口訣（${condition}）`);
+  out.push('口訣：動力小船駕訓班學習者提供。非官方，僅供練習參考。');
+  for (const it of mnemonics.items) {
+    if (it.id < FIRST_ITEM || it.id > LAST_ITEM) continue;
+    out.push('', `【${it.id} ${ITEM_NAMES[it.id]}】${it.src === '草稿' ? '（草稿）' : ''}`);
+    it.steps.forEach((s, i) => {
+      out.push(`${i + 1}. ${fill(s.text, vars)}`);
+      if (s.why) out.push(`   目的：${fill(s.why, vars)}`);
+      if (s.warn) out.push(`   注意：${fill(s.warn, vars)}`);
+    });
+    if (it.note) out.push(`※ ${fill(it.note, vars)}`);
+  }
+  return out.join('\n') + '\n';
 }
 
 /**
@@ -214,7 +236,7 @@ export function examView(ex, w) {
   const it = ex.cur, vars = textVars(w.route, w.boat), mn = ex.mnemonics.items[it.id];
   return {
     id: it.id, name: it.name, src: mn.src, note: it.id === 8 && throttleRelaxed(w) ? `強風（${STRONG_WIND_KN} 節以上）：10 m 內可以加一點油維持舵效` : mn.note, age: it.age, phase: ex.phase,
-    steps: it.steps.map((s, i) => ({ text: fill(s.text, vars), state: s.state === 'done' ? 'done' : s.state === 'missed' ? 'missed' : i === it.stepIdx ? 'current' : 'pending' })),
+    steps: it.steps.map((s, i) => ({ text: fill(s.text, vars), why: fill(s.why, vars), warn: fill(s.warn, vars), state: s.state === 'done' ? 'done' : s.state === 'missed' ? 'missed' : i === it.stepIdx ? 'current' : 'pending' })),
     say: expectedSay(ex, w),
     lost: ex.penalties.reduce((a, p) => a + p.points, 0),
     waiting: it.id === 8 && it.v.phase === 'wait',

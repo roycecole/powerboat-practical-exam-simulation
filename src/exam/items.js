@@ -93,15 +93,16 @@ export const ITEMS = [
   {
     start(c) { c.it.v.off = false; c.it.v.y0 = null; },
     steps: {
+      keep: (c) => c.gear === 'R' && c.rpm >= revRpm18(c.boat) - 250, // 速度不動：油門保持 18 節的位置
       align: (c) => c.it.age > 0.8 && sternTowerErr(c) <= 4,
-      fix: (c) => c.it.dist >= 20,
       back: (c) => reachedBack(c), // 倒退到後退點，考官喊「科目完成」（不用停住）
     },
     update(c) {
       const o = c.o, v = c.it.v, dir = Math.sign(o.revEnd[0] - o.E1[0]);
+      const aligned = c.it.stepIdx > c.it.steps.findIndex((s) => s.id === 'align'); // 已經喊過「目標對準」
       const onStraight = (c.s.x - o.E1[0]) * dir >= 0 && (c.s.x - o.revEnd[0]) * dir <= 0;
       // 直線：以「目標對準」（船尾對齊最高大樓）那時的橫向位置為準，倒退過程側移超過 2.5 m 才算偏離
-      if (v.y0 == null && c.it.stepIdx >= 1) v.y0 = c.s.y;
+      if (v.y0 == null && aligned) v.y0 = c.s.y;
       if (onStraight && v.y0 != null) {
         const dev = Math.abs(c.s.y - v.y0);
         if (dev > 2.5 && !v.off) { v.off = true; c.pen(3, `直線倒車偏離航道 ${dev.toFixed(1)} m`, 'dev' + Math.floor(c.it.age / 10)); }
@@ -110,7 +111,7 @@ export const ITEMS = [
       // 中途改 D 扣分
       if (c.gear === 'D' && distP(c.M.pos, o.back) > 12) c.pen(3, '直線倒車中途改前進檔', 'gearD');
       // 船尾要一直對著最高大樓（對齊之後偏超過 8° 扣分）
-      v.devT = c.it.stepIdx >= 1 && c.gear === 'R' && sternTowerErr(c) > 10 ? (v.devT || 0) + c.dt : 0;
+      v.devT = aligned && c.gear === 'R' && sternTowerErr(c) > 10 ? (v.devT || 0) + c.dt : 0;
       if (v.devT > 1.5) c.pen(2, `倒車時船尾偏離目標 ${Math.round(sternTowerErr(c))}°`, 'towerdev');
     },
     done: (c) => reachedBack(c),
@@ -203,9 +204,9 @@ export const ITEMS = [
       wait: (c) => c.it.v.cmd,
       approach45: (c) => c.M.dockDist <= 22 && c.M.dockAngle >= 25 && c.M.dockAngle <= 65,
       d10: (c) => c.M.bowDock <= 10.5 && (c.gear === 'N' || c.rpm <= c.boat.idleRpm + 150 || throttleRelaxed(c.w)),
-      off: (c) => c.M.dockDist <= 6 && c.wheel * c.off >= 0.5,
+      off: (c) => c.M.bowDock <= 10.5 && c.wheel * c.off >= 0.5,
+      parallel: (c) => c.M.dockAngle <= 20 && c.gear !== 'D', // 快平行了先空檔
       brake: (c) => c.it.v.revUsed && c.M.sog < 0.2 && c.gear === 'N',
-      center: (c) => Math.abs(c.wheel) < 0.3,
     },
     update(c) {
       const v = c.it.v, o = c.o;
@@ -223,8 +224,9 @@ export const ITEMS = [
       }
     },
     // 強風放寬時：靠到碼頭邊、大致平行、空檔且幾乎停住就算靠妥（風一直把船吹開，完全停住做不到）
+    // 口訣最後是「R 檔把船尾帶入 → 空檔，科目完成」：舵停在向岸舵也算
     done: (c) => c.it.v.phase === 'dock' && c.M.dockDist <= 1.5 && c.M.dockAngle <= (throttleRelaxed(c.w) ? 15 : 12) && c.M.sog < (throttleRelaxed(c.w) ? 0.4 : 0.25) && c.gear === 'N'
-      && Math.abs(c.wheel) < 0.4 && Math.abs(c.s.x - c.o.berth.x) < 20,
+      && Math.abs(c.s.x - c.o.berth.x) < 20,
   },
 
   // 9 結束

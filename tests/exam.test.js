@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSim, simStep, DT, jumpToItem } from '../src/sim/runner.js';
-import { callout, expectedSay, textVars } from '../src/exam/exam.js';
+import { callout, expectedSay, textVars, mnemonicText } from '../src/exam/exam.js';
 
 const J = (f) => JSON.parse(readFileSync(new URL('../data/' + f, import.meta.url), 'utf8'));
 const boats = J('boats.json'), course = J('course.json'), mnemonics = J('mnemonics.json');
@@ -117,4 +117,18 @@ test('操作失誤重來：回到這一科起點、由使用者操作，前面�
   for (let i = 0; i < 600; i++) simStep(sim1, DT);
   assert.equal(retryItem(sim1), 1);
   assert.ok(sim1.world.lines.length >= 2 && sim1.world.lines.every((l) => l.attached));
+});
+
+test('口訣全文：8 科、代入左右、含目的與注意', () => {
+  for (const tide of ['flood', 'ebb']) {
+    const sim = createSim({ boats, course, mnemonics, boatKey: 's168', env: { tide }, mode: 'exam' });
+    const txt = mnemonicText(mnemonics, sim.world.route, sim.world.boat, '168');
+    assert.equal((txt.match(/^【/gm) || []).length, 8, '考試 8 科');
+    assert.match(txt, /^【1 離岸】/m);
+    assert.match(txt, /^【8 靠岸】/m);
+    assert.doesNotMatch(txt, /\{\w+\}/, '變數都要代入');
+    assert.match(txt, new RegExp(`向岸舵（${sim.world.route.shoreDir}）打滿`));
+    assert.match(txt, /^   目的：/m);
+    assert.match(txt, /^   注意：/m);
+  }
 });
