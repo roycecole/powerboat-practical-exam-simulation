@@ -327,7 +327,7 @@ const HANDLERS = {
       const err = angleDiff(w.vessel.h, bearing(M.bow, o.tower));
       holdSpeed(ap, w, EXAM_KN, M);
       hold(norm(w.vessel.h + err), 6, 0.3);
-      const steady = Math.abs(err) <= 2.5 && Math.abs(w.vessel.r * R2D) < 1.5 && ex.cur.stepIdx >= 1;
+      const steady = Math.abs(err) <= 2.5 && Math.abs(w.vessel.r * R2D) < 1.5 && ex.cur.stepIdx > ex.cur.steps.findIndex((st) => st.id === 'call'); // 對準、喊完「目標對齊，直線加速」才加油
       v.steadyT = steady ? (v.steadyT || 0) + 1 / 120 : 0;
       if (v.steadyT >= 1.0) phase(ap, 'go');
       return;
@@ -345,7 +345,10 @@ const HANDLERS = {
     if (ap.ph === 'decel') {
       // 考官說科目完成：立刻收油到空檔，降到約 18 節再掛回 18 節轉速
       if (M.sogKn <= 18.5) v.at18 = true;
-      if (v.at18) holdSpeed(ap, w, EXAM_KN, M); else goSlow(ap, 'N');
+      // 考官在搜救球前約 1 個船身說科目完成：收油到空檔滑過搜救球正橫，再回 18 節（迴轉弧依這個速度設計）
+      const abeam = (M.pos[0] - o.M[0]) * r.m >= 0;
+      if (!abeam && !v.at18) holdSpeed(ap, w, b.vAccelKn + 0.8, M); // 跟直線加速一樣的油門
+      else if (v.at18) holdSpeed(ap, w, EXAM_KN, M); else goSlow(ap, 'N');
       if (track(ap, w, v.decel, M).remain < 6) { phase(ap, 'uturn'); ap.idx = 0; }
     } else if (ap.ph === 'uturn') {
       // 迴轉也保持 18 節
@@ -362,7 +365,8 @@ const HANDLERS = {
       // 橫風：往球那一側吹 → 船會被吹向球、停下來更會被吹上去，接近線往外移（每 1 m/s 約 0.35 m，最多 2 m）；
       // 往外吹 → 停下來會被吹開、竿子碰不到，接近線往球靠一點（最多 1.1 m：最後減速時還會被吹開約 1 m）
       const wMargin = clamp(0.35 * crossWind(w, sA), -1.6, 2);
-      const eLine = rel[0] * sA[0] + rel[1] * sA[1] + wMargin;
+      // 重來時：照上一次停下來離球太遠／太近的量修正接近線（v.adj：正＝往球靠）
+      const eLine = rel[0] * sA[0] + rel[1] * sA[1] + wMargin - (v.adj || 0);
       const ballLat = (o.M[0] - M.pos[0]) * sA[0] + (o.M[1] - M.pos[1]) * sA[1];
       // 橫流：接近線斜著切水流時，停下來會被流往旁邊推 → 往流推開的反方向多靠一點（約 3 秒的漂移）
       const cur = w.last?.current ?? [0, 0], cX = cur[0] * sA[0] + cur[1] * sA[1];
@@ -385,6 +389,12 @@ const HANDLERS = {
       // 球已經偏到左邊（中線左側）：往右偏開、讓球從左邊過（之後重來），絕對不要往左切到球上
       if (lb.fwd > 2.5 && lb.fwd < 20 && lb.stbd >= 0 && lb.stbd < minSide) hT = norm(hT - clamp((minSide - lb.stbd) * 10, 0, 25));
       else if (lb.fwd > 0 && lb.fwd < 20 && lb.stbd < 0 && lb.stbd > -minSide) hT = norm(hT + clamp((minSide + lb.stbd) * 12, 0, 35));
+      // 硬規則：球在船頭前方 35 m 內、船殼離球不到 0.7 m 的航線（18 節時就修，舵效好） → 船頭至少往左偏到讓船殼外留 0.7 m（優先於沿線修正，否則船頭會擦到球）
+      const sMin = b.B / 2 + 0.7;
+      if (lb.fwd > 1 && lb.fwd < 35 && lb.stbd > -0.5 && lb.stbd < sMin) {
+        const hAv = norm(w.vessel.h - Math.atan2(sMin - lb.stbd, Math.max(lb.fwd, 3)) * R2D);
+        if (angleDiff(hAv, hT) > 0) hT = hAv;
+      }
       const slow = M.sog < 2;
       // 重來時剛從倒車換 D：船還在往後退，前進的打舵方向是反的 → 先回正，等船往前走了再修
       if (w.vessel.u < -0.3) steer(w, revWheel(w, norm(o.hA + 180), 0.3)); // 還在後退：用倒車打舵保持船頭方向（不讓風把船頭吹偏）
@@ -441,7 +451,12 @@ const HANDLERS = {
       if (ap.t - ap.tPh < 1.0) return;
       const reach = poleReach({ s: w.vessel, boat: b, o }), zoneMid = -(b.L / 6 + 0.6);
       if (reach.ok && M.sog < 0.3) { const res = poleAttempt(ex, w); if (res.ok) { phase(ap, 'done'); return; } }
-      if (reach.side > 2.0 || reach.side < -0.2 || reach.fwd < zoneMid - 4) { v.tries++; v.retryFrom = M.pos; phase(ap, 'retry'); return; }
+      const sideMax = 2.0 + o.mobR; // 跟考試的竿子可及範圍一樣（船殼外 2 m＋球半徑）
+      if (reach.side > sideMax || reach.side < -0.2 || reach.fwd < zoneMid - 4) {
+        if (reach.side > sideMax) v.adj = clamp((v.adj || 0) + (reach.side - 1.2), -2, 3);       // 離球太遠：下一次靠近一點
+        else if (reach.side < -0.2) v.adj = clamp((v.adj || 0) - (1.0 - reach.side), -2, 3); // 太近：下一次離遠一點
+        v.tries++; v.retryFrom = M.pos; phase(ap, 'retry'); return;
+      }
       if (!reach.fwdOk) phase(ap, reach.fwd > zoneMid ? 'creep' : 'nudgeB');
       else if (ap.t - ap.tPh > 4) phase(ap, 'settle');
     } else if (ap.ph === 'nudgeB') {

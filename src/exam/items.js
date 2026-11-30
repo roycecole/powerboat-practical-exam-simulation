@@ -161,22 +161,22 @@ export const ITEMS = [
   {
     start(c) { c.it.v.maxKn = 0; c.it.v.reached = false; c.it.v.prevX = c.s.x; },
     steps: {
-      call: () => true,
       aim: (c) => bowTowerErr(c) <= 5,
+      call: () => true,
       speed: (c) => c.M.sogKn >= c.boat.vAccelKn - 1.5,
       pass: (c) => c.it.v.passed,
     },
     update(c) {
       const v = c.it.v, target = c.boat.vAccelKn;
       v.maxKn = Math.max(v.maxKn, c.M.sogKn);
-      // 要先對準目標才加速：還沒完成「對準」這一步就把油門加上去
-      const aimIdx = c.it.steps.findIndex((s) => s.id === 'aim');
-      // 考試平常 18 節；還沒對準就超過 20 節＝提早加速
-      if (c.it.stepIdx <= aimIdx && c.M.sogKn > 20) c.pen(2, '還沒對準目標就加速', 'aimfirst');
+      // 要先對準目標、喊「目標對齊，直線加速」才加速：考試平常 18 節，還沒喊就超過 20 節＝提早加速
+      const callIdx = c.it.steps.findIndex((s) => s.id === 'call');
+      if (c.it.stepIdx <= callIdx && c.M.sogKn > 20) c.pen(2, '還沒對準目標就加速', 'aimfirst');
       if (c.M.sogKn >= target - 1.5) v.reached = true;
-      if (v.reached && !v.passed && c.M.sogKn < target - 5) c.pen(3, '還沒經過搜救球就提早減速', 'early');
+      if (v.reached && !v.passed && c.M.sogKn < target - 5) c.pen(3, '還沒到搜救球就提早減速', 'early');
       if (v.reached && absErr(c.s.h, c.o.accelH) > 10) c.pen(2, '加速時航向偏差超過 10°', 'heading');
-      if (passed(c, c.o.M[0], c.m)) v.passed = true;
+      // 接近搜救球：船頭離球約 1 個船身，考官就說「科目完成」
+      if (passed(c, c.o.M[0] - c.m * 1.5 * c.boat.L, c.m)) v.passed = true;
       v.prevX = c.s.x;
     },
     finish(c) { if (c.it.v.maxKn < c.boat.vAccelKn - 2) c.pen(3, `最高只到 ${c.it.v.maxKn.toFixed(1)} 節（目標約 ${c.boat.vAccelKn} 節）`, 'slow'); },
@@ -188,16 +188,18 @@ export const ITEMS = [
     start(c) { c.it.v.slowed = false; c.it.v.attempts = 0; c.it.v.rpm0 = c.rpm; },
     steps: {
       slow: (c) => c.it.v.slowed,
-      uturn: (c) => absErr(c.s.h, c.o.accelH) >= 150,
       call: () => true,
+      uturn: (c) => absErr(c.s.h, c.o.accelH) >= 150,
       approach: (c) => distP(c.M.pos, c.o.M) <= 16 && toLocal(c.s, c.o.M).stbd > 0,
-      stop: (c) => c.M.sog < 0.3 && c.gear === 'N' && distP(c.M.pos, c.o.M) <= 9,
+      idle: (c) => c.gear !== 'D' || c.rpm <= c.boat.idleRpm + 200, // 收油到怠速（或已經空檔）
+      stop: (c) => c.it.v.revUsed && c.M.sog < 0.3 && c.gear === 'N' && distP(c.M.pos, c.o.M) <= 9,
       pole: (c) => c.it.v.poleOk,
     },
     update(c) {
       const v = c.it.v;
       // 自己減速：收油（轉速明顯下降）、退空檔，或速度已降到 20 節以下
       if (c.gear !== 'D' || c.rpm <= v.rpm0 - 500 || c.M.sogKn <= 20) v.slowed = true;
+      if (c.gear === 'R' && distP(c.M.pos, c.o.M) <= 25) v.revUsed = true; // 倒車抵消慣性
       if (c.it.age >= 2.5 && !v.slowed && !v.slowPen) { v.slowPen = true; c.pen(3, '科目完成後 2 秒內沒有自己減速', 'slow'); }
       const ob = c.M.stern, dProp = distP(ob, c.o.M);
       if (dProp < 2 && c.gear !== 'N') c.pen(10, '搜救球在舷外機 2 m 內仍在檔（危險）', 'prop', true);

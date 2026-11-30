@@ -147,17 +147,18 @@ export function buildRoute(tide, boat, C) {
   const i6 = item(6, '口訣');
   // 搜救球：跟直線倒車的後退點對齊，再往後退方向 2 個船身（不要太遠）
   const mobX = C.backX + (C.mobLengthsPastBack ?? 2) * L;
-  const AY = e5.y, a6e = P(mobX, AY);
-  seg(i6, 'fwd', posesFromPath(line(P(e5.x, AY), a6e, 40), 'fwd'), 34);
-  cp(i6, P(e5.x + 12, AY), '喊「直線加速」'); cp(i6, P(e5.x + 40, AY), '船頭對準最高大樓，對準了才加速');
-  cp(i6, P(40, AY), `加速並維持約 ${boat.vAccelKn} 節`); cp(i6, a6e, '經過搜救球：考官說「科目完成」');
-  i6.done = pose(a6e, H(90)); i6.doneText = '船身經過搜救球正橫';
+  const AY = e5.y;
+  const a6d = P(mobX - 1.5 * L, AY); // 船頭離搜救球約 1 個船身：考官說科目完成
+  seg(i6, 'fwd', posesFromPath(line(P(e5.x, AY), a6d, 40), 'fwd'), 34);
+  cp(i6, P(e5.x + 12, AY), '船頭先對準最高大樓'); cp(i6, P(e5.x + 40, AY), '喊「目標對齊，直線加速」');
+  cp(i6, P(40, AY), `加速並維持約 ${boat.vAccelKn} 節`); cp(i6, a6d, '接近搜救球（約 1 個船身）：考官說「科目完成」');
+  i6.done = pose(a6d, H(90)); i6.doneText = '船頭離搜救球約 1 個船身';
 
   // 7 人員收救
   const i7 = item(7, '口訣');
   // 過了搜救球約 3 個船身就開始迴轉（不要開太遠）
   const uturnX = mobX + (C.uturnLengths ?? 3) * L;
-  seg(i7, 'fwd', posesFromPath(line(a6e, P(uturnX, AY), 5), 'fwd'), 20);
+  seg(i7, 'fwd', posesFromPath(line(a6d, P(uturnX, AY), 5), 'fwd'), 20);
   // 頂流接近：U 型迴轉 180°，出彎後船頭正對水流（沿航道方向）直線接近，球在右舷。
   // 搜救球固定不動、船會跟著水流漂；斜著切水流接近，停船後會被流推到球上（船底、引擎）或推開，所以接近線一定要順著水流。
   // 迴轉半徑由球的位置決定：出彎點剛好落在「球右舷外約 1 m」那條線上。
@@ -170,9 +171,10 @@ export function buildRoute(tide, boat, C) {
   // 出彎後一條對準搜救球右舷的直線，頂流慢速接近
   const Q = sub(stopC, mul(fv(hA), 15));
   seg(i7, 'fwd', posesFromPath(line(Uend, stopC, 5), 'fwd'), 7);
-  cp(i7, P(mobX + 12, AY), '自己記得減速，回 18 節'); cp(i7, P(uturnX + uR, AY + uR), `18 節${awayDir}迴轉`);
-  cp(i7, Uend, '喊「人員收救」'); cp(i7, Q, '頂流慢速接近，球放右舷');
-  cp(i7, sub(stopC, mul(fv(hA), 4)), '球到右舷中段：倒車煞停、空檔'); cp(i7, M, '右舷船尾人員用 1.5 m 竿子碰球');
+  cp(i7, P(mobX - 0.5 * L, AY), '減速，回 18 節'); cp(i7, P(mobX + 1.5 * L, AY), '喊「右舷人員落水」');
+  cp(i7, P(uturnX + uR, AY + uR), `18 節${awayDir}迴轉`);
+  cp(i7, Q, '頂流 18 節接近，球在右舷（保持直線）');
+  cp(i7, sub(stopC, mul(fv(hA), 4)), '進 D 檔減速 → 空檔 → 倒車抵消慣性 → 空檔，喊「空檔，停車救人、人員救起」'); cp(i7, M, '右舷船尾人員用 1.5 m 竿子碰球');
   i7.done = pose(stopC, hA); i7.doneText = '竿子碰到球（船停、空檔）';
 
   // 8 靠岸（先在搜救球後方待命，等考官「科目靠岸」）
