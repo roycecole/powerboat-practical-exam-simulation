@@ -267,9 +267,8 @@ async function main() {
     if (want && !lookBack && scene.view === 'front') { lookBack = true; setView('back'); }
     else if (!want && lookBack) { lookBack = false; if (scene.view === 'back') setView('front'); }
   }
-  attachWheel($('wheelSvg'), () => world, (grab) => { gyro.state.paused = grab; });
+  attachWheel($('wheelSvg'), () => world, (grab) => { gyro.state.paused = grab; }, () => { world.controls.centering = true; });
   attachLever($('leverTrack'), () => world, (ms) => { if (fb.state.vibrate) try { navigator.vibrate?.(ms); } catch { /* 忽略 */ } });
-  $('btnCenter').addEventListener('click', () => { world.controls.centering = true; });
   const doSay = () => { if (sim.ap.active) return; callout(sim.exam, world); };
   const doPole = () => { if (sim.ap.active) return; poleAttempt(sim.exam, world); };
   $('btnSay').addEventListener('click', doSay);
@@ -380,9 +379,10 @@ async function main() {
     }
   }
   $('btnLiveWind').addEventListener('click', applyLiveWind);
-  $('btnGyro').addEventListener('click', async () => {
-    if (gyro.state.enabled) { gyro.disable(); $('btnGyro').setAttribute('aria-pressed', 'false'); fb.toast('陀螺儀已關閉'); return; }
-    try { await gyro.enable(); $('btnGyro').setAttribute('aria-pressed', 'true'); fb.toast('陀螺儀已啟用，目前姿勢為水平'); } catch (err) { fb.toast(err.message, 'warn'); }
+  // 陀螺儀轉舵：在設定裡開關（預設關閉）
+  $('chkGyro').addEventListener('change', async (e) => {
+    if (!e.target.checked) { gyro.disable(); fb.toast('陀螺儀已關閉'); return; }
+    try { await gyro.enable(); fb.toast('陀螺儀已啟用，目前姿勢為水平'); } catch (err) { e.target.checked = false; fb.toast(err.message, 'warn'); }
   });
 
   const ORIENTS = ['north', 'heading', 'diagram'];

@@ -399,3 +399,49 @@ button, .btn, select, input { touch-action: manipulation; }
 .homemore { margin: 0; font-size: 12px; color: var(--muted); }
 .modebtns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .modebtns .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+/* ---------- 視角按鈕：等寬，順序 左・後・前・右・外 ---------- */
+.views button { width: 44px; min-width: 0; padding: 4px 0; text-align: center; }
+@media (orientation: portrait) { .views button { width: 38px; min-width: 0; padding: 3px 0; } }
+
+/* ---------- 方向盤：雙擊回正的提示 ---------- */
+.wheelhint { font-size: 10px; color: var(--muted); white-space: nowrap; }
+
+/* ---------- 手機（直向、橫向；寬螢幕電腦版不套用）：方向盤置中、左邊放考試對話 ---------- */
+@media not all and (min-width: 1100px) and (orientation: landscape) {
+  .wheelctl { left: 50%; transform: translateX(-50%); flex-direction: column; align-items: center; gap: 3px; }
+  .wheelinfo { justify-items: center; text-align: center; padding: 2px 8px; }
+  /* 考官口令、考生喊話放左下；「喊話」「竿子」平常不顯示，要喊、要碰球時才出現 */
+  .talk { position: absolute; left: max(8px, env(safe-area-inset-left, 0px)); bottom: 8px; width: min(34%, 300px); display: flex; flex-direction: column; gap: 6px; z-index: 5; pointer-events: none; }
+  .talk .captions { position: static; transform: none; width: auto; justify-items: start; }
+  .talk .cap { font-size: 15px; padding: 5px 10px; }
+  .talk .actions { position: static; flex-direction: row; flex-wrap: wrap; gap: 6px; pointer-events: auto; }
+  .talk .actions button { width: auto; min-width: 64px; height: 40px; min-height: 40px; padding: 0 12px; }
+  .talk #btnSay:not(.want), .talk #btnPole:disabled { display: none; }
+}
+/* 電腦寬螢幕：對話維持在畫面中下、動作鈕在單桿旁 */
+@media (min-width: 1100px) and (orientation: landscape) { .talk { display: contents; } }
+
+/* 手機直向：最下面一列＝對話｜方向盤（正中間）｜單桿 */
+@media (orientation: portrait) {
+  .stage { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-areas: "view view view" "card card card" "map map map" "hud hud hud" "talk wheel lever"; }
+  .talk { position: static; grid-area: talk; width: auto; align-self: stretch; justify-content: flex-end; padding: 6px 2px calc(6px + env(safe-area-inset-bottom, 0px)) max(6px, env(safe-area-inset-left, 0px)); pointer-events: auto; }
+  .talk .cap { font-size: 12px; padding: 3px 7px; gap: 5px; box-shadow: none; }
+  .talk .cap span { font-size: 9px; padding: 0 4px; }
+  .talk .actions button { min-width: 52px; height: 34px; min-height: 34px; font-size: 12px; padding: 0 8px; }
+  .wheelctl { position: static; transform: none; justify-self: center; }
+  .leverctl { justify-self: end; }
+  /* 頂部列：手機直向排成兩行，每個按鈕都點得到 */
+  .topbar { flex-wrap: wrap; overflow: visible; row-gap: 4px; }
+  .topstatus, .demobar { flex: 1 1 auto; flex-wrap: wrap; row-gap: 4px; }
+  .topstatus { justify-content: flex-end; }
+}
+
+/* ---------- 開頭選單：窄螢幕船型上下選，寬螢幕左右選 ---------- */
+.boatpick .arrow span { display: inline-block; }
+@media (max-width: 600px) {
+  .boatpick { flex-direction: column; gap: 6px; }
+  .boatpick .arrow { width: 100%; height: 34px; font-size: 22px; }
+  .boatpick .arrow span { transform: rotate(90deg); }
+  .boatcard { width: 100%; }
+}

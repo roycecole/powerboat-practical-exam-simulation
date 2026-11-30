@@ -94,10 +94,6 @@
         <canvas id="view3d" aria-label="第一人稱駕駛畫面，拖曳可環視、雙擊回正"></canvas>
         <div id="aimLine" class="aimline" hidden></div>
         <div id="hitFrame" class="hitframe" aria-hidden="true"></div>
-        <div class="captions" aria-live="assertive">
-          <p class="cap examiner" id="capExaminer" hidden><span>考官</span><b></b></p>
-          <p class="cap self" id="capSelf" hidden><span>喊話</span><b></b></p>
-        </div>
         <div id="toasts" class="toasts" aria-live="polite"></div>
         <div class="rotate-hint" id="rotateHint">轉成橫向駕駛更順手</div>
         <button type="button" class="vrexit" id="btnVrExit">離開 VR</button>
@@ -128,14 +124,14 @@
 
       <div class="views" role="group" aria-label="視角">
         <button type="button" data-view="left">左</button>
+        <button type="button" data-view="back">後</button>
         <button type="button" data-view="front" aria-pressed="true">前</button>
         <button type="button" data-view="right">右</button>
-        <button type="button" data-view="back">後</button>
         <button type="button" data-view="chase">外</button>
       </div>
 
       <div class="wheelctl" id="wheelCtl">
-        <svg viewBox="0 0 100 100" id="wheelSvg" aria-label="方向盤，拖曳轉動">
+        <svg viewBox="0 0 100 100" id="wheelSvg" aria-label="方向盤，拖曳轉動，雙擊回正">
           <g id="wheelG">
             <circle class="w-rim" cx="50" cy="50" r="40"/>
             <line class="w-spoke" x1="50" y1="50" x2="50" y2="11"/><line class="w-spoke" x1="50" y1="50" x2="84" y2="70"/><line class="w-spoke" x1="50" y1="50" x2="16" y2="70"/>
@@ -144,16 +140,20 @@
         </svg>
         <div class="wheelinfo">
           <b id="hWheel">正舵</b>
-          <div class="wheelbtns">
-            <button type="button" id="btnCenter" class="btn small">回正</button>
-            <button type="button" id="btnGyro" class="btn small" aria-pressed="false">陀螺儀</button>
-          </div>
+          <small class="wheelhint">雙擊方向盤回正</small>
         </div>
       </div>
 
-      <div class="actions" role="group" aria-label="動作">
-        <button type="button" id="btnSay" class="say" title="喊話（T 鍵）">喊話<small id="sayText"></small></button>
-        <button type="button" id="btnPole" disabled title="人員收救：右舷船尾伸竿碰球（G 鍵）">竿子</button>
+      <!-- 考試對話：考官口令與考生喊話；手機上「喊話」「竿子」只在需要時出現在這裡 -->
+      <div class="talk" id="talk">
+        <div class="captions" aria-live="assertive">
+          <p class="cap examiner" id="capExaminer" hidden><span>考官</span><b></b></p>
+          <p class="cap self" id="capSelf" hidden><span>喊話</span><b></b></p>
+          </div>
+        <div class="actions" role="group" aria-label="動作">
+          <button type="button" id="btnSay" class="say" title="喊話（T 鍵）">喊話<small id="sayText"></small></button>
+          <button type="button" id="btnPole" disabled title="人員收救：右舷船尾伸竿碰球（G 鍵）">竿子</button>
+        </div>
       </div>
 
       <div class="leverctl">
@@ -166,7 +166,7 @@
 
       <div class="keys" id="keys">
         <b>鍵盤</b>
-        <span><kbd>A</kbd><kbd>D</kbd> 轉舵（按住）・<kbd>C</kbd> 回正</span>
+        <span><kbd>A</kbd><kbd>D</kbd> 轉舵（按住）・<kbd>C</kbd> 或雙擊方向盤回正</span>
         <span><kbd>W</kbd><kbd>S</kbd> 單桿一格・<kbd>Space</kbd> 空檔</span>
         <span><kbd>T</kbd> 喊話・<kbd>G</kbd> 竿子</span>
         <span><kbd>K</kbd> 口訣卡・<kbd>B</kbd> 側欄・<kbd>I</kbd> 儀表數據・<kbd>J</kbd> 接手示範・<kbd>V</kbd> 換視角</span>
@@ -223,6 +223,7 @@
 
       <h3>陀螺儀方向盤</h3>
       <p class="note" id="gyroNote">手機橫拿，像方向盤一樣左右轉。需要 HTTPS。</p>
+      <label class="check"><input type="checkbox" id="chkGyro"> 使用陀螺儀轉舵（預設關閉）</label>
       <label class="field"><span>模式</span>
         <select id="selGyroMode"><option value="rate">速率（傾越多轉越快，可轉滿 3 圈）</option><option value="ratio">比例（±90° 對應左右 3 圈）</option></select></label>
       <label class="range"><span>靈敏度 <b id="vGyroSens">1.0</b>×</span><input type="range" id="inGyroSens" min="0.5" max="2" step="0.1" value="1"></label>
@@ -289,9 +290,9 @@
       <h2 id="homeTitle" class="hometitle">美堤碼頭・動力小船術科</h2>
       <p class="homesub">第一人稱模擬實際考試。非官方，僅供練習參考。</p>
       <div class="boatpick" role="group" aria-label="船型">
-        <button type="button" class="btn arrow" id="boatPrev" aria-label="上一艘船">‹</button>
+        <button type="button" class="btn arrow" id="boatPrev" aria-label="上一艘船"><span>‹</span></button>
         <div class="boatcard" aria-live="polite"><b id="boatName">168</b><small id="boatSpec">7.5 m・115 hp</small></div>
-        <button type="button" class="btn arrow" id="boatNext" aria-label="下一艘船">›</button>
+        <button type="button" class="btn arrow" id="boatNext" aria-label="下一艘船"><span>›</span></button>
       </div>
       <label class="field homefield"><span>潮汐（一律頂流）</span><select id="homeTide"><option value="flood">右靠・漲潮（同最後 1 天實作）</option><option value="ebb">左靠・退潮</option></select></label>
       <div class="choices small homeenv" role="group" aria-label="風與水流">

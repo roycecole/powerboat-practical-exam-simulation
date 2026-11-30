@@ -5,10 +5,10 @@ import { LEVER } from './controls.js';
 
 const DETENT = (LEVER.N + LEVER.IDLE) / 2; // 怠速段落點位置
 
-export function attachWheel(el, getWorld, onGrab) {
-  let last = null;
+export function attachWheel(el, getWorld, onGrab, onDoubleTap) {
+  let last = null, turned = 0, lastTap = 0;
   const angle = (e) => { const r = el.getBoundingClientRect(); return Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2))); };
-  el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); last = angle(e); onGrab?.(true); });
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); last = angle(e); turned = 0; onGrab?.(true); });
   el.addEventListener('pointermove', (e) => {
     if (last == null) return;
     const w = getWorld(); if (!w) return;
@@ -16,13 +16,17 @@ export function attachWheel(el, getWorld, onGrab) {
     let d = a - last;
     if (d > Math.PI) d -= Math.PI * 2;
     if (d < -Math.PI) d += Math.PI * 2;
-    last = a;
+    last = a; turned += Math.abs(d);
     const before = w.controls.wheel, max = w.boat.wheelTurns;
     w.controls.centering = false;
     w.controls.wheel = clamp(w.controls.wheel + d / (Math.PI * 2), -max, max);
     if (Math.abs(w.controls.wheel) >= max && Math.abs(before) < max) w.events.push({ type: 'fullLock', side: w.controls.wheel > 0 ? 'R' : 'L' });
   });
-  const end = () => { last = null; onGrab?.(false); };
+  // 雙擊（兩下輕點、幾乎沒轉動）＝回正
+  const end = () => {
+    if (last != null && turned < 0.15) { const now = performance.now(); if (now - lastTap < 350) { onDoubleTap?.(); lastTap = 0; } else lastTap = now; } else lastTap = 0;
+    last = null; onGrab?.(false);
+  };
   el.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);
 }
