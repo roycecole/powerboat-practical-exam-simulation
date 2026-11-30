@@ -210,10 +210,10 @@ export function createScene3D(canvas, course) {
       if (camera.parent !== g) g.add(camera);
       const eye = boatParts.eye.clone();
       const back = look.view === 'back';
-      // 回頭看：轉身站起、往船中心線靠，視線放平，才看得到船尾（舷外機）對著最高大樓
-      if (back) { eye.z += 0.6; eye.y += 0.15; eye.x *= 0.5; }
+      // 回頭看：轉身走到艙門口、靠船中心線，視線放平：船尾（舷外機）上方看得到最高大樓
+      if (back) eye.copy(boatParts.backEye);
       camera.position.copy(eye);
-      camera.rotation.set((back ? -0.06 : look.pitch) + look.pitchOffset, look.yaw, 0);
+      camera.rotation.set((back ? 0.0 : look.pitch) + look.pitchOffset, look.yaw, 0);
     }
     renderer.render(scene, camera);
   }

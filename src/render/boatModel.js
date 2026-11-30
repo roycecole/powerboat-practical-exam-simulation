@@ -435,7 +435,8 @@ export function buildBoat(boat, key) {
     const fb = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12), M('#e98a4f', { roughness: 0.5 }));
     fb.position.set(inX - 0.15, gunY + 0.12, L / 2 - 0.25); g.add(fb);
     // 硬頂後緣垂下的藍色遮陽布
-    g.add(box(cw + 0.12, 0.26, 0.03, M('#2f8fb0', { roughness: 0.9 }), 0, roofY - 0.12, roofZ + roofLen / 2 - 0.02));
+    // 窄窄一條貼在頂棚下緣，不擋回頭看的視線
+    g.add(box(cw + 0.12, 0.09, 0.03, M('#2f8fb0', { roughness: 0.9 }), 0, roofY - 0.035, roofZ + roofLen / 2 - 0.02));
   } else {
     // 168：灰色甲板、可掀的艙蓋、左舷有靠背的長椅、低矮船尾板
     const hatchMat = M('#c4c8ca', { roughness: 0.95 });
@@ -472,5 +473,7 @@ export function buildBoat(boat, key) {
 
   const eye = new THREE.Vector3(helmX, floorY + boat.helmEye.z, conZ + 0.74);
   const aimRef = isS ? new THREE.Vector3(0, gunY + 0.1, -L / 2) : tachMesh.position.clone();
-  return { group: g, eye, wheel, lever, outboard, tach, aimRef, gunY };
+  // 回頭看的位置：轉身走到艙門口（艙後緣），頂棚邊緣才不會擋到地平線
+  const backEye = new THREE.Vector3(helmX * 0.5, floorY + boat.helmEye.z + 0.05, cr + 0.35);
+  return { group: g, eye, backEye, wheel, lever, outboard, tach, aimRef, gunY };
 }
