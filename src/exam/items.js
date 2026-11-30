@@ -81,7 +81,7 @@ export const ITEMS = [
       }
       if (c.gear === 'N' && c.prevGear !== 'N') v.tN = c.t;
       if (c.gear === 'R' && c.prevGear !== 'R') {
-        if (c.hornsSince(v.tN) < 3) c.pen(3, '倒車前沒有鳴笛三短聲', 'horn');
+        if (c.hornsSince(v.tN) < 3) c.pen(3, '倒車前沒有喊「叭、叭、叭」', 'horn');
         if (Math.abs(c.wheel) > 0.6) c.pen(2, '舵沒回正就倒車', 'center');
       }
       if (c.gear === 'R') v.revDist += c.stepDist;

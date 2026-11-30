@@ -1,6 +1,6 @@
 // VR 模式：
 //   1. WebXR（Quest 等頭戴裝置、支援的手機）：renderer.xr，頭部位置固定在駕駛座眼睛高度。
-//      手把：搖桿左右＝轉舵、搖桿前後＝單桿一格、扳機＝喇叭、A／X＝喊話、B／Y＝竿子。
+//      手把：搖桿左右＝轉舵、搖桿前後＝單桿一格、A／X＝喊話、B／Y＝竿子。
 //   2. 手機 VR 眼鏡（Cardboard 類）：左右分割的立體畫面，轉頭用手機方向感測器（deviceorientation）。
 //      這時陀螺儀不拿來轉舵；操作用藍牙方向盤／手把，或看自動示範。輕點畫面＝重新對正前方。
 
@@ -98,8 +98,7 @@ export function createVr(renderer) {
       p.y = yDir;
       gp.buttons.forEach((b, i) => {
         if (b.pressed && !p.b[i]) {
-          if (i === 0) on.action('horn');
-          else if (i === 4) on.action('say');
+          if (i === 4) on.action('say');
           else if (i === 5) on.action('pole');
           else if (i === 3) on.action('center');
         }

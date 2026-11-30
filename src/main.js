@@ -268,7 +268,6 @@ async function main() {
   attachWheel($('wheelSvg'), () => world, (grab) => { gyro.state.paused = grab; });
   attachLever($('leverTrack'), () => world, (ms) => { if (fb.state.vibrate) try { navigator.vibrate?.(ms); } catch { /* 忽略 */ } });
   $('btnCenter').addEventListener('click', () => { world.controls.centering = true; });
-  $('btnHorn').addEventListener('click', () => { world.events.push({ type: 'horn' }); });
   const doSay = () => { if (sim.ap.active) return; callout(sim.exam, world); };
   const doPole = () => { if (sim.ap.active) return; poleAttempt(sim.exam, world); };
   $('btnSay').addEventListener('click', doSay);
@@ -378,7 +377,6 @@ async function main() {
     toggleFollow: () => { map.view.follow = !map.view.follow; $('chkFollow').checked = map.view.follow; },
     zoom: (f) => { map.view.scale = Math.min(40, Math.max(0.6, map.view.scale * f)); },
     reset,
-    horn: () => world.events.push({ type: 'horn' }),
     toggleMap: () => toggleMap(),
     cycleView: () => { const cur = scene?.view ?? 'front'; setView(VIEW_KEYS[(VIEW_KEYS.indexOf(cur) + 1) % VIEW_KEYS.length]); },
     say: doSay, pole: doPole, toggleCard: () => toggleCard(), takeOver, retry, toggleSide: () => toggleSide(), toggleHud: () => toggleHud(),
@@ -392,8 +390,7 @@ async function main() {
   });
   function gpAction(act) {
     {
-      if (act === 'horn') world.events.push({ type: 'horn' });
-      else if (act === 'say') doSay();
+      if (act === 'say') doSay();
       else if (act === 'pole') doPole();
       else if (act === 'center') world.controls.centering = true;
       else if (act === 'view') { const cur = scene?.view ?? 'front'; setView(VIEW_KEYS[(VIEW_KEYS.indexOf(cur) + 1) % VIEW_KEYS.length]); }
@@ -451,7 +448,7 @@ async function main() {
     try {
       if (vr.state.xrSupported) {
         await vr.enterXR(() => setVrUi(false));
-        fb.toast('VR：搖桿左右轉舵、前後換檔，扳機喇叭，A／X 喊話，B／Y 竿子', 'ok');
+        fb.toast('VR：搖桿左右轉舵、前後換檔，A／X 喊話，B／Y 竿子', 'ok');
       } else {
         const headOk = await vr.enterStereo();
         setVrUi(true);

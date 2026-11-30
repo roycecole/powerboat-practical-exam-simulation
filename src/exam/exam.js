@@ -51,7 +51,7 @@ export function createExam({ mnemonics, mode = 'exam', startItem = FIRST_ITEM, r
   const ex = {
     mode, mnemonics, rand, waitRange,
     t: 0, cur: null, serial: 0, results: [], penalties: [], callouts: [], horns: [],
-    pendingHorns: [], phase: 'run', nextAt: null, prevGear: 'N', prevPos: null, ended: false, harshCount: 0,
+    phase: 'run', nextAt: null, prevGear: 'N', prevPos: null, ended: false, harshCount: 0,
   };
   ex.waitSeconds = () => ex.waitRange[0] + ex.rand() * (ex.waitRange[1] - ex.waitRange[0]);
   ex.startItem = startItem;
@@ -72,7 +72,7 @@ function beginItem(ex, w, id) {
 }
 
 export function startExam(ex, w) {
-  ex.t = 0; ex.results = []; ex.penalties = []; ex.callouts = []; ex.horns = []; ex.pendingHorns = [];
+  ex.t = 0; ex.results = []; ex.penalties = []; ex.callouts = []; ex.horns = [];
   ex.ended = false; ex.harshCount = 0; ex.prevGear = w.engine.gear; ex.prevPos = [w.vessel.x, w.vessel.y];
   if (ex.mode === 'free') { ex.cur = null; ex.phase = 'free'; return; }
   beginItem(ex, w, Math.min(LAST_ITEM, Math.max(FIRST_ITEM, ex.startItem ?? FIRST_ITEM)));
@@ -124,7 +124,7 @@ export function callout(ex, w) {
   if (st.release) releaseLine(w, st.release); // 喊「後纜收」「前纜收」→ 解開那條纜
   ex.callouts.push({ item: ex.cur.id, step: st.id, text, t: ex.t });
   // 考生喊出「叭、叭、叭」三聲：顯示並念出來，同時記成三短聲（倒車前要有）
-  if (/^叭、?叭、?叭$/.test(st.say || '')) { for (let i = 0; i < 3; i++) ex.pendingHorns.push(ex.t + i * 0.45); }
+  if (/^叭、?叭、?叭$/.test(st.say || '')) { for (let i = 0; i < 3; i++) ex.horns.push(ex.t); } // 實際考試沒有喇叭：喊出三聲就算
   w.events.push({ type: 'callout', text });
   return true;
 }
@@ -147,9 +147,8 @@ export function poleAttempt(ex, w) {
   return { ok: true };
 }
 
-/** 外部事件（碰撞、鳴笛、換檔過快） */
+/** 外部事件（碰撞、換檔過快） */
 export function examEvent(ex, w, ev) {
-  if (ev.type === 'horn') ex.horns.push(ex.t);
   if (!ex.cur || ex.mode === 'free' || ex.phase !== 'run') return;
   const c = makeCtx(ex, w, 0);
   // 離岸：前纜還綁著、船頭靠著碰墊轉是正常動作，輕碰（0.5 m/s 以下）不算碰撞
@@ -165,7 +164,6 @@ export function examEvent(ex, w, ev) {
 /** 每個模擬步驟呼叫 */
 export function updateExam(ex, w, dt) {
   ex.t += dt;
-  while (ex.pendingHorns.length && ex.pendingHorns[0] <= ex.t) { ex.pendingHorns.shift(); w.events.push({ type: 'horn' }); }
   if (!ex.cur || ex.ended || ex.phase === 'free') { ex.prevGear = w.engine.gear; ex.prevPos = [w.vessel.x, w.vessel.y]; return; }
   const it = ex.cur, def = ITEMS[it.id];
   const c = makeCtx(ex, w, dt);

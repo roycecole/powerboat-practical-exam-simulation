@@ -4,17 +4,17 @@
 //   'one'    1：1：方向盤轉幾度，船上的舵輪就轉幾度（設定方向盤總角度，例如 900°），超過 3 圈就停在滿舵
 //   'rate'   速率：偏離中間越多轉越快（適合手把搖桿）
 // 單桿：一個軸（−1 倒車…0 空檔…+1 前進），或油門＋煞車兩個踏板（油門＝前進加油、煞車＝倒車）。
-// 按鍵可對應：喇叭、喊話、竿子、回正、換視角、暫停、單桿上一格、下一格。
+// 按鍵可對應：喊話、竿子、回正、換視角、暫停、單桿上一格、下一格。
 
 import { clamp } from '../util/math.js';
 import { stepLever, LEVER } from './controls.js';
 
-export const GP_ACTIONS = { horn: '喇叭', say: '喊話', pole: '竿子', center: '回正', view: '換視角', pause: '暫停', leverUp: '單桿往前一格', leverDown: '單桿往後一格' };
+export const GP_ACTIONS = { say: '喊話', pole: '竿子', center: '回正', view: '換視角', pause: '暫停', leverUp: '單桿往前一格', leverDown: '單桿往後一格' };
 
 export const GP_DEFAULT = {
   enabled: true, steerAxis: 0, steerInvert: false, steerMode: 'scaled', steerRange: 900, deadzone: 0.03,
   leverMode: 'none', leverAxis: 1, leverInvert: true, gasAxis: 2, brakeAxis: 5, pedalsInvert: false,
-  buttons: { horn: 0, say: 1, pole: 2, center: 3, view: 4, pause: 9, leverUp: 5, leverDown: 6 },
+  buttons: { say: 1, pole: 2, center: 3, view: 4, pause: 9, leverUp: 5, leverDown: 6 },
 };
 
 /** 一般手把 0..1 的扳機有時是 −1..1：一律轉成 0..1 */

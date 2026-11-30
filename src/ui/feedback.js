@@ -42,7 +42,6 @@ export function createFeedback({ toasts, hitFrame }) {
         toast(`碰撞${what} ${sp.toFixed(1)} m/s`, 'danger');
         break;
       }
-      case 'horn': toast('叭'); break;
       case 'unmoor': toast('進檔，船開始動', 'ok'); break;
       case 'line': toast(ev.which === 'bow' ? '前纜已收' : '後纜已收', 'ok'); break;
       default: break;

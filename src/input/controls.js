@@ -15,7 +15,6 @@ export function createControls() {
     wheelInput: 0,    // −1、0、1（按住左右鍵）
     centering: false,
     lever: 0,         // −1..1
-    horn: false,
     wheelTarget: null, // 自動駕駛指定的方向盤目標（圈），以 AP_WHEEL_RATE 轉過去
   };
 }

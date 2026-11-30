@@ -4,7 +4,7 @@ import { stepLever } from './controls.js';
 
 /**
  * @param {() => object} getWorld
- * @param {object} actions  { togglePause, cycleOrient, toggleFollow, zoom, reset, horn, say, pole, toggleCard, takeOver, onDrive }
+ * @param {object} actions  { togglePause, cycleOrient, toggleFollow, zoom, reset, say, pole, toggleCard, takeOver, onDrive }
  */
 export function attachKeyboard(getWorld, actions) {
   const held = { left: false, right: false };
@@ -24,7 +24,6 @@ export function attachKeyboard(getWorld, actions) {
       case 'w': case 'arrowup': if (!e.repeat) stepLever(w.controls, 1, w.boat); break;
       case 's': case 'arrowdown': if (!e.repeat) stepLever(w.controls, -1, w.boat); break;
       case ' ': w.controls.lever = 0; break;
-      case 'h': if (!e.repeat) actions.horn(); break;
       case 't': if (!e.repeat) actions.say?.(); break;
       case 'g': if (!e.repeat) actions.pole?.(); break;
       case 'k': actions.toggleCard?.(); break;

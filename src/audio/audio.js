@@ -1,4 +1,4 @@
-// Web Audio 即時合成（規格書 13.3、6.4）：引擎聲、風聲、水聲、喇叭、換檔、碰撞、滿舵。
+// Web Audio 即時合成（規格書 13.3、6.4）：引擎聲、風聲、水聲、換檔、碰撞、滿舵（實際考試沒有喇叭，不做喇叭聲）。
 // 瀏覽器規定要使用者互動後才能出聲，所以由「開啟聲音」按鈕或第一次觸碰啟動。
 
 import { KN } from '../util/math.js';
@@ -94,16 +94,6 @@ export function createAudio() {
     }
   }
 
-  function horn(seconds = 1) {
-    if (!ctx || !state.enabled || !state.sfx) return;
-    const now = ctx.currentTime, g = ctx.createGain();
-    g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(0.22, now + 0.03);
-    g.gain.setValueAtTime(0.22, now + seconds - 0.05); g.gain.linearRampToValueAtTime(0, now + seconds);
-    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1800;
-    g.connect(f).connect(master);
-    for (const hz of [220, 277]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz; o.connect(g); o.start(now); o.stop(now + seconds); }
-  }
-
   function handle(ev) {
     switch (ev.type) {
       case 'gear': burst(ev.gear === 'N' ? { freq: 900, dur: 0.06, gain: 0.15 } : { freq: 600, dur: 0.1, gain: 0.35, tone: 90, toneDrop: 0.6 }); break;
@@ -113,7 +103,6 @@ export function createAudio() {
         if (ev.target === 'dock') { burst({ freq: 180, dur: 0.4, gain: Math.min(0.9, 0.3 + ev.speed * 0.5), tone: 60, toneDrop: 0.5 }); burst({ freq: 2500, type: 'highpass', dur: 0.5, gain: 0.15 + ev.speed * 0.1 }); }
         else burst({ noise: false, tone: 160, toneDrop: 0.5, dur: 0.22, gain: Math.min(0.7, 0.25 + ev.speed * 0.4) });
         break;
-      case 'horn': horn(0.9); break;
       default: break;
     }
   }
