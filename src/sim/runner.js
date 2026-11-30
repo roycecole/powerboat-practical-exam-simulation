@@ -62,6 +62,14 @@ export function retryItem(sim) {
   return id;
 }
 
+/** 自動示範重來這一科：回到這一科起點、示範重新開這一科（這一科之後的成績清掉） */
+export function replayItem(sim, id) {
+  const ex = sim.exam;
+  jumpToItem(sim, id);
+  sim.fixes--; sim.world.events.length = 0;
+  ex.results = ex.results.filter((r) => r.id < id); ex.penalties = ex.penalties.filter((p) => p.item < id);
+}
+
 /** 把船放到某科起點並從那一科繼續（自動示範卡住時使用） */
 export function jumpToItem(sim, id) {
   const w = sim.world, ex = sim.exam;

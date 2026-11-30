@@ -71,19 +71,18 @@
         <label class="check small"><input type="checkbox" id="chkLoop" checked> 循環</label>
         <button type="button" class="btn small primary" id="btnTakeOver" title="換你開（J 鍵，或直接碰方向盤、單桿）">接手</button>
       </div>
-      <button type="button" class="btn retry" id="btnRetry" hidden title="操作失誤：回到這一科的起點重新開（R 鍵）">重來這一科</button>
+      <button type="button" class="btn retry" id="btnRetry" title="回到這一科的起點重來（R 鍵）">重來這一科</button>
       <nav class="topstatus" aria-label="工具列">
         <span id="stMode" class="pill"></span>
         <span id="stBoat" class="pill"></span>
         <span id="stTide" class="pill"></span>
-        <button type="button" id="btnMenu" class="btn">選單</button>
+        <button type="button" id="btnMenu" class="btn">重選船型</button>
         <button type="button" id="btnSide" class="btn only-desktop" aria-pressed="true" title="右側欄顯示／隱藏（B 鍵）">側欄</button>
         <button type="button" id="btnCard" class="btn" aria-pressed="true" title="口訣卡顯示／隱藏（K 鍵）">口訣</button>
         <button type="button" id="btnMap" class="btn" aria-pressed="false" title="2D 空拍子畫面（M 鍵）">空拍圖</button>
-        <button type="button" id="btnVr" class="btn" aria-pressed="false" title="VR 頭戴裝置，或手機放進 VR 眼鏡（左右分割畫面）">VR</button>
-        <button type="button" id="btnSound" class="btn" aria-pressed="false">開啟聲音</button>
+        <button type="button" id="btnSound" class="btn" aria-pressed="false" title="引擎、風聲、水聲、音效">船聲</button>
+        <button type="button" id="btnVoice" class="btn" aria-pressed="true" title="考官口令與考生喊話的語音">人聲</button>
         <button type="button" id="btnFull" class="btn hide-desktop">全螢幕</button>
-        <button type="button" id="btnPause" class="btn">暫停</button>
         <button type="button" id="btnPanel" class="btn" aria-controls="panel" aria-expanded="false">設定</button>
       </nav>
     </header>
@@ -228,6 +227,10 @@
       <label class="range"><span>靈敏度 <b id="vGyroSens">1.0</b>×</span><input type="range" id="inGyroSens" min="0.5" max="2" step="0.1" value="1"></label>
       <label class="check"><input type="checkbox" id="chkGyroInvert"> 左右反向</label>
       <button type="button" class="btn small" id="btnGyroCal">以目前姿勢為水平（校正）</button>
+
+      <h3>VR</h3>
+      <button type="button" id="btnVr" class="btn" aria-pressed="false">進入 VR</button>
+      <p class="note">VR 頭戴裝置，或手機放進 VR 眼鏡（左右分割畫面）。</p>
 
       <h3>聲音</h3>
       <label class="range"><span>音量 <b id="vVol">70</b>%</span><input type="range" id="inVol" min="0" max="100" step="5" value="70"></label>

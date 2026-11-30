@@ -2,7 +2,7 @@
 
 import { drainEvents, DT } from './physics/world.js';
 import { ITEM_NAMES, EXAM_ITEMS, FIRST_ITEM, LAST_ITEM } from './course/route.js';
-import { createSim, restart, simStep, retryItem } from './sim/runner.js';
+import { createSim, restart, simStep, retryItem, replayItem } from './sim/runner.js';
 import { callout, poleAttempt, mnemonicText } from './exam/exam.js';
 import { createExamUi } from './ui/examUi.js';
 import { createScoreCard } from './ui/scoreCard.js';
@@ -73,6 +73,7 @@ async function main() {
   }
 
   let paused = false, trail = [], trailT = 0;
+  const retryBtn = document.getElementById('btnRetry');
 
   // ---------- 面板 ----------
   const selStart = $('selStart');
@@ -110,9 +111,19 @@ async function main() {
     updateModeUi();
   };
   // 操作失誤重來：回到目前這一科的起點（這一科的扣分清掉，前面的成績保留）
+  // 目前有沒有可以重來的科目（考完、成績單出來就沒有 → 按鈕變「重新播放」）
+  const retryable = () => !!sim.exam.cur && !sim.exam.ended && !scoreCard.open;
   const retry = () => {
-    if (sim.ap.active || sim.exam.isDemo) return;
+    if (!retryable()) { reset(); return; } // 重新播放：同一個模式從頭開始
     clearTimeout(loopTimer);
+    if (sim.ap.active) { // 自動示範：回到這一科起點，示範重新開這一科
+      const id = sim.exam.cur.id;
+      replayItem(sim, id);
+      trail = []; track = track.filter((p) => (p.item ?? 0) < id); trackT = -1;
+      speech.stop(); scoreCard.hide(); setPause(false);
+      fb.toast(`重來：${id} ${ITEM_NAMES[id]}`, 'ok');
+      return;
+    }
     const id = retryItem(sim);
     trail = []; track = track.filter((p) => (p.item ?? 0) < id); trackT = -1;
     speech.stop(); scoreCard.hide(); setPause(false);
@@ -122,7 +133,6 @@ async function main() {
   function updateModeUi() {
     const demo = sim.ap.active;
     $('demoBar').hidden = !demo;
-    $('btnRetry').hidden = demo;
     $('stMode').textContent = demo ? '自動示範' : MODE_NAMES[sim.mode] ?? '';
     document.querySelectorAll('[data-speed]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === settings.speed)));
     $('chkLoop').checked = settings.loop;
@@ -174,11 +184,10 @@ async function main() {
 
   // ---------- 頂部按鈕 ----------
   const setPause = (p) => {
-    paused = p; $('btnPause').textContent = p ? '繼續' : '暫停';
+    paused = p;
     $('pauseMenu').hidden = !p || !$('home').hidden || scoreCard.open;
     if (p) speech.stop();
   };
-  $('btnPause').addEventListener('click', () => setPause(!paused));
   $('btnResume').addEventListener('click', () => setPause(false));
   $('btnRestart').addEventListener('click', () => { setPause(false); reset(); });
   $('btnRetry').addEventListener('click', retry);
@@ -192,8 +201,16 @@ async function main() {
     settings.sound = on; save();
     if (on) audio.start(); else audio.stop();
     $('btnSound').setAttribute('aria-pressed', String(on));
-    $('btnSound').textContent = on ? '聲音開' : '開啟聲音';
   };
+  // 人聲：考官口令、考生喊話的語音（預設開）；跟設定裡的勾選同步
+  const setVoice = (on) => {
+    settings.speech = on; save();
+    if ($('home').hidden) speech.state.enabled = on;
+    if (!on) speech.stop();
+    $('btnVoice').setAttribute('aria-pressed', String(on)); $('chkSpeech').checked = on;
+  };
+  $('btnVoice').addEventListener('click', () => setVoice(!settings.speech));
+  $('btnVoice').setAttribute('aria-pressed', String(!!settings.speech));
   $('btnSound').addEventListener('click', () => setSound(!audio.state.enabled));
   // 上次開過聲音的話，第一次觸碰畫面時自動開（瀏覽器規定要有使用者互動）
   if (settings.sound) window.addEventListener('pointerdown', () => { if (!audio.state.enabled) setSound(true); }, { once: true });
@@ -310,7 +327,7 @@ async function main() {
       fb.toast('已下載口訣文字檔', 'ok');
     }
   }));
-  bindCheck('chkSpeech', 'speech', (v) => { speech.state.enabled = v; if (!v) speech.stop(); });
+  bindCheck('chkSpeech', 'speech', (v) => { speech.state.enabled = v; if (!v) speech.stop(); $('btnVoice').setAttribute('aria-pressed', String(v)); });
   bindCheck('chkAutoLook', 'autoLook');
   if (!speech.state.supported) $('speechNote').textContent = '這個瀏覽器沒有語音合成，只顯示字幕。';
 
@@ -453,7 +470,7 @@ async function main() {
     lever: (dir) => stepLever(world.controls, dir, world.boat),
     action: (act) => gpAction(act),
   };
-  const setVrUi = (on) => { document.body.classList.toggle('vr', on); $('btnVr').setAttribute('aria-pressed', String(on)); };
+  const setVrUi = (on) => { document.body.classList.toggle('vr', on); $('btnVr').setAttribute('aria-pressed', String(on)); $('btnVr').textContent = on ? '離開 VR' : '進入 VR'; };
   async function enterVr() {
     if (!scene) { fb.toast('3D 畫面沒有載入，無法進入 VR', 'warn'); return; }
     const vr = scene.vr;
@@ -475,7 +492,7 @@ async function main() {
     scene?.vr.exit(); setVrUi(false);
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
   }
-  $('btnVr').addEventListener('click', enterVr);
+  $('btnVr').addEventListener('click', () => { $('panel').classList.remove('open'); enterVr(); });
   $('btnVrExit').addEventListener('click', exitVr);
   $('view3d').addEventListener('click', () => { if (scene?.vr.state.mode === 'stereo') scene.vr.recenter(); });
 
@@ -517,7 +534,11 @@ async function main() {
     hud.updateControls(world);
     if (settings.aim && scene) { const x = scene.aimScreenX(world); aimLine.hidden = x == null; if (x != null) aimLine.style.left = x + 'px'; } else aimLine.hidden = true;
     hudT += dt;
-    if (hudT > 0.08) { examUi.update(sim, hudT, { showCard: settings.showCard }); hudT = 0; hud.update(world); autoLookBack(); }
+    if (hudT > 0.08) {
+      examUi.update(sim, hudT, { showCard: settings.showCard }); hudT = 0; hud.update(world); autoLookBack();
+      const lbl = retryable() ? '重來這一科' : '重新播放';
+      if (retryBtn.textContent !== lbl) retryBtn.textContent = lbl;
+    }
     gpPaintT += dt;
     if (gpPaintT > 0.25 && panel.classList.contains('open')) { gpPaintT = 0; paintGp(); gpLive(); }
   }

@@ -507,7 +507,9 @@ const HANDLERS = {
       // 球還在右舷旁邊：船頭方向固定（不讓船身轉向球）、倒車加一點油快點退過球（被橫風吹上球的時間越短越好）
       const close = lbB.stbd > 0 && lbB.stbd < b.B / 2 + 2 && lbB.fwd > -b.L / 2 - 1 && lbB.fwd < b.L / 2 + 1;
       v.boH ??= w.vessel.h;
-      if (close) { go(ap, 'R', crossWind(w, sv(w.vessel.h)) > 2 ? b.revMaxRpm : 2200); const rw = revWheel(w, norm(v.boH + 180), 0.3); steer(w, lbB.fwd > -b.L / 4 ? Math.max(1.5, rw) : rw); } // 風把船往球吹：倒車加滿退出；球到船中前方就右舵（倒車時船頭往左、離開球）
+      if (close) { go(ap, 'R', crossWind(w, sv(w.vessel.h)) > 2 ? b.revMaxRpm : 2200); const rw = revWheel(w, norm(v.boH + 180), 0.3);
+        // 倒車時方向盤往哪打船尾就往哪轉：球在船中後方 → 保持船頭方向（右舵會把船尾甩上球）；球過了船中到前方 → 右舵（船頭往左、離開球）
+        steer(w, lbB.fwd > 0.5 ? Math.max(1.5, rw) : rw); } // 風把船往球吹：倒車加滿退出
       else steer(w, revWheel(w, norm(o.hA + 180 + clamp(3 * (e - e0), windy ? -45 : -30, windy ? 45 : 30))));
       if (toLocal(w.vessel, o.M).fwd >= 9 || distP(M.pos, o.waitP) < 2) phase(ap, 'hold');
     } else if (ap.ph === 'hold') {
@@ -608,6 +610,8 @@ const HANDLERS = {
         if (!v.glide && bd < glideDist(b, M.sog, GLIDE_ARRIVE) + 1.5) v.glide = true;
         // 滑不到（風把船壓住、吹偏）：再進檔一次
         if (v.glide && (M.sog < (v.strongOff ? 0.5 : 0.3) || (v.strongOff && hErr > 20)) && bd > 3) v.glide = false;
+        // 重新進檔後：怠速進檔會一直加速（約 7 節），離碼頭 12 m 內超過 1.3 m/s 就再空檔滑
+        if (!v.glide && bd < 12 && M.sog > 1.3) v.glide = true;
         // 倒車煞車點：照目前船速算，讓船到「打離岸舵的位置」時約 1 m/s
         const aR = 1.2 * TUNING.revThrustEff * b.hydro.tMax * b.hydro.tiR / b.hydro.mx;
         const offEst = w.boatKey === 's168' ? 3.5 : 4.0;

@@ -432,7 +432,15 @@ button, .btn, select, input { touch-action: manipulation; }
   /* 頂部列：手機直向排成兩行，每個按鈕都點得到 */
   .topbar { flex-wrap: wrap; overflow: visible; row-gap: 4px; }
   .topstatus, .demobar { flex: 1 1 auto; flex-wrap: wrap; row-gap: 4px; }
-  .topstatus { justify-content: flex-end; }
+  .topstatus { justify-content: flex-end; flex-basis: 100%; }
+  /* 「重來這一科」接在「接手」後面同一行 */
+  .demobar { flex: 0 1 auto; gap: 4px; }
+  .demobar .pill.live { padding: 3px 7px; font-size: 11px; }
+  .demobar .seg .btn { padding: 4px 7px; }
+  .demobar .check.small { gap: 3px; font-size: 12px; }
+  .topbar .btn.retry { padding: 4px 8px; }
+  .topstatus { gap: 4px; }
+  .topstatus .btn { padding: 4px 6px; font-size: 12px; }
 }
 
 /* ---------- 開頭選單：窄螢幕船型上下排，寬螢幕左右排 ---------- */
