@@ -19,6 +19,9 @@ export function poleReach(c) {
   return { ok: fwdOk && side >= -0.3 && side <= 2.0 + c.o.mobR, fwd: l.fwd, side, fwdOk };
 }
 
+/** 船身與球列（碼頭）平行：航向和 S 型前進方向相差 tol 度以內 */
+const parallel = (c, tol) => absErr(c.s.h, c.m === 1 ? 270 : 90) <= tol;
+
 function passed(c, x0, dir) {
   const px = c.it.v.prevX ?? c.s.x;
   return (px - x0) * dir < 0 && (c.s.x - x0) * dir >= 0;
@@ -103,11 +106,13 @@ export const ITEMS = [
   {
     start(c) { c.it.v.n = 0; c.it.v.prevX = c.s.x; },
     steps: {
-      prep: (c) => c.s.y >= c.o.revY + 6,                 // 往外側（離開碼頭）出去
-      shift: (c) => c.it.dist >= 30 || c.it.v.n >= 1,
+      prep: (c) => c.s.y >= c.o.revY + 4,                 // 往外側（離開碼頭）出去
+      shift: (c) => c.it.v.n >= 1 || (c.it.dist >= 25 && parallel(c, 8)), // 與球列平行
+
       b1: (c) => c.it.v.n >= 1,
       b2: (c) => c.it.v.n >= 2,
       b3: (c) => c.it.v.n >= 3,
+      exit: (c) => c.it.v.n >= 3 && parallel(c, 6),        // 出 S 恢復平行直線
     },
     update(c) {
       const v = c.it.v, dir = -c.m; // 左靠版面 S 型往 −x
@@ -120,7 +125,7 @@ export const ITEMS = [
       }
       v.prevX = c.s.x;
     },
-    done: (c) => c.it.v.n >= 3 && (c.s.x - c.o.buoys[2].p[0]) * -c.m >= 25, // 過第 3 顆後拉直一段才算完成
+    done: (c) => c.it.v.n >= 3 && (c.s.x - c.o.buoys[2].p[0]) * -c.m >= 25 && (parallel(c, 8) || (c.s.x - c.o.buoys[2].p[0]) * -c.m >= 45), // 過第 3 顆後恢復平行才算完成
   },
 
   // 4 90 度轉向（一）

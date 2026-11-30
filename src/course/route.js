@@ -98,28 +98,37 @@ export function buildRoute(tide, boat, C) {
   // 3 S 型：先往外側（離開碼頭）出去，再往碼頭側靠，第 1 顆從碼頭側通過
   const i3 = item(3, '草稿');
   const sideIn = m === 1 ? '左' : '右', b1 = m === 1 ? '右' : '左', b2 = m === 1 ? '左' : '右', outDir = m === 1 ? '右' : '左';
-  // S 型（18 節）：浮球相距約 60 m，第 1、3 顆從碼頭側、第 2 顆從外側
-  const sPts = [[bx, revY], [bx - 10, revY + 3], [bx - 24, revY + 9], [72, 27], [52, 25], [30, 23], [0, 30], [-30, 37], [-60, 30], [-90, 23], [-108, 25], [-120, 25], [-130, 25]].map((p) => P(p[0], p[1])); // 出 S 後拉直，準備第一個 90 度
-  seg(i3, 'fwd', posesFromPath(catmull(sPts, 10), 'fwd'), 10);
-  cp(i3, P(bx - 16, revY + 6), `科目完成後，往${outDir}（外側）出去準備 S 型`);
-  cp(i3, P(60, 23), `再往${sideIn}（碼頭側）靠，準備第 1 顆（保持 18 節）`);
-  cp(i3, P(30, 23), `第 1 顆：球在${b1}舷${m === 1 ? '' : '（左進）'}，提早轉舵`);
-  cp(i3, P(-30, 37), `第 2 顆：球在${b2}舷（船走外側），過球就回舵`);
-  cp(i3, P(-90, 23), `第 3 顆：球在${b1}舷，頂流往前出`);
-  i3.done = pose(P(-130, 25), hB); i3.doneText = '通過第 3 顆浮球';
+  // S 型（18 節）：浮球相距約 60 m。
+  // 進 S 前先與第 1 顆球平行（相距一個船身）直線前進；球與球之間小角度切入，通過每顆球時船身都與球列平行；
+  // 出 S 後一樣保持平行（相距一個船身）直線前進，接 90 度轉向。
+  const bY = C.buoysS[0].y, bx1 = C.buoysS[0].x, bD = C.buoysS[0].x - C.buoysS[1].x, bx3 = C.buoysS[2].x;
+  const yS = bY - L;                                   // 碼頭側，離球一個船身
+  const sRaw = [[bx, revY], [bx - 10, revY + 2.5], [bx - 22, yS - 0.6], [bx - 34, yS]];
+  for (let x = bx - 40; x > bx1; x -= 5) sRaw.push([x, yS]);                       // 與第 1 顆平行
+  for (let x = bx1; x >= bx3; x -= 4) sRaw.push([x, bY - L * Math.cos(Math.PI * (bx1 - x) / bD)]); // 小角度切入
+  for (let x = bx3 - 5; x >= -130; x -= 5) sRaw.push([x, yS]);                      // 出 S 保持平行
+  const sPts = sRaw.map((p) => P(p[0], p[1]));
+  seg(i3, 'fwd', posesFromPath(catmull(sPts, 2), 'fwd'), 10);
+  cp(i3, P(bx - 16, revY + 4), `科目完成後，往${outDir}（外側）出去，與第 1 顆球平行、相距一個船身`);
+  cp(i3, P(bx1 + 25, yS), '保持平行直線前進（18 節）');
+  cp(i3, P(bx1, yS), `第 1 顆：球在${b1}舷${m === 1 ? '' : '（左進）'}，過球後小角度切入`);
+  cp(i3, P(bx1 - bD, bY + L), `第 2 顆：球在${b2}舷（船走外側），過球就回舵`);
+  cp(i3, P(bx3, yS), `第 3 顆：球在${b1}舷，出 S 保持平行`);
+  cp(i3, P(-115, yS), '出 S 型：與球列平行、直線前進，接 90 度轉向');
+  i3.done = pose(P(-130, yS), hB); i3.doneText = '通過第 3 顆浮球、恢復平行直線';
 
   // 4、5 兩次 90 度轉向（18 節，轉彎半徑約 C.turnRadius）
   const TR = C.turnRadius ?? 18;
   const i4 = item(4, '口訣');
-  seg(i4, 'fwd', posesFromPath(line(P(-130, 25), P(-142, 25), 4), 'fwd'), 9);
-  const a4 = arcTurn(P(-142, 25 + TR), TR, H(270), m * 90); seg(i4, 'fwd', a4, 6);
-  cp(i4, P(-134, 25), `喊「${turnR} 90 度」`); cp(i4, P(-142, 25), `喊「${turnR}滿舵」，轉滿 3 圈`);
+  seg(i4, 'fwd', posesFromPath(line(P(-130, yS), P(-142, yS), 4), 'fwd'), 9);
+  const a4 = arcTurn(P(-142, yS + TR), TR, H(270), m * 90); seg(i4, 'fwd', a4, 6);
+  cp(i4, P(-134, yS), `喊「${turnR} 90 度」`); cp(i4, P(-142, yS), `喊「${turnR}滿舵」，轉滿 3 圈`);
   cp(i4, [a4[a4.length - 5].x, a4[a4.length - 5].y], '接近新航向，提前回舵');
   cp(i4, [a4[a4.length - 1].x, a4[a4.length - 1].y], '喊「90 度到」');
   i4.done = a4[a4.length - 1]; i4.doneText = '航向轉到位（±5°）、舵回正';
 
   const i5 = item(5, '口訣');
-  const t5y0 = 25 + TR, t5y1 = t5y0 + 12;
+  const t5y0 = yS + TR, t5y1 = t5y0 + 12;
   seg(i5, 'fwd', posesFromPath(line(P(-142 - TR, t5y0), P(-142 - TR, t5y1), 6), 'fwd'), 9);
   const a5 = arcTurn(P(-142, t5y1), TR, H(0), m * 90); seg(i5, 'fwd', a5, 6);
   cp(i5, P(-142 - TR, t5y0 + 6), `喊「${turnR} 90 度」`); cp(i5, P(-142 - TR, t5y1), `喊「${turnR}滿舵」，轉滿 3 圈`);
