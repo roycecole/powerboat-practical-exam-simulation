@@ -64,7 +64,7 @@ export function resolveCollisions(boat, s, obj, currentWorld, events) {
   for (const ob of obj.obstacles || []) {
     for (const p of pts) {
       if (p[0] <= ob.x0 || p[0] >= ob.x1 || p[1] <= ob.y0 || p[1] >= ob.y1) continue;
-      const pen = [[p[0] - ob.x0, [-1, 0]], [ob.x1 - p[0], [1, 0]], [ob.y1 - p[1], [0, 1]]].sort((a, b) => a[0] - b[0])[0];
+      const pen = [[p[0] - ob.x0, [-1, 0]], [ob.x1 - p[0], [1, 0]], [ob.y1 - p[1], [0, 1]], [p[1] - ob.y0, [0, -1]]].sort((a, b) => a[0] - b[0])[0];
       maxBoat = Math.max(maxBoat, applyContact(boat, s, p, pen[1], pen[0], currentWorld));
     }
   }

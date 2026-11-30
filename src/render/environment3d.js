@@ -356,7 +356,7 @@ export function buildDock(o, course) {
     grp.add(m);
   };
   for (const f of o.frames || []) {
-    const yA = -W - 1.0, yB = 1.0, w = 3.2, H = f.kind === 'house' ? 6.5 : 8.5;
+    const yA = -W + 0.25, yB = -0.25, w = 2.4, H = f.kind === 'house' ? 6.5 : 8.5; // 立在浮動碼頭上，不伸出到靠船那一面
     for (const dx of [-w, w]) {
       const a = V(f.x + dx, yA, 0.5), b = V(f.x + dx, yB, 0.5);
       beam(a, V(f.x + dx, yA, H)); beam(b, V(f.x + dx, yB, H));
@@ -393,7 +393,7 @@ export function buildDock(o, course) {
   }
   // 停泊的船（白色船殼、小駕駛艙）
   for (const b of o.obstacles || []) {
-    const cx = b.cx, cy = 0.3 + b.beam / 2;
+    const cx = b.cx, cy = b.inner ? -W - 0.3 - b.beam / 2 : 0.3 + b.beam / 2;
     const boat = new THREE.Group();
     const hull = new THREE.Mesh(new THREE.BoxGeometry(b.len * 0.78, 0.9, b.beam), std('#f1f1ec', { roughness: 0.5 }));
     hull.position.set(-b.len * 0.11, 0.25, 0); boat.add(hull);

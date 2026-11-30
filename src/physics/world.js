@@ -58,7 +58,8 @@ export function attachLines(w) {
   const yb = side * (b.B / 2 - 0.12);
   const mk = (which, xb, lead) => {
     const P = [s.x + f[0] * xb + st[0] * yb, s.y + f[1] * xb + st[1] * yb];
-    const A = [P[0] + f[0] * lead, -0.4];      // 浮動碼頭上的繫纜樁
+    const d = w.route.obj.dock;
+    const A = [Math.min(d.x1 - 0.4, Math.max(d.x0 + 0.4, P[0] + f[0] * lead)), -0.4]; // 浮動碼頭上的繫纜樁（不超出碼頭）
     return { which, xb, yb, A, len: Math.hypot(P[0] - A[0], P[1] - A[1]) + 0.2, attached: true, tension: 0 };
   };
   // 前纜往後帶到碼頭（進檔往前頂時纜繩拉緊、船頭被留住），後纜往後帶

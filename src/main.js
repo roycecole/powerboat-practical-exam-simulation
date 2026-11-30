@@ -204,14 +204,13 @@ async function main() {
   const VIEW_KEYS = ['front', 'left', 'right', 'back', 'chase'];
   const setView = (v) => { scene?.setView(v); document.querySelectorAll('.views button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === v))); };
   document.querySelectorAll('.views button').forEach((b) => b.addEventListener('click', () => { lookBack = false; setView(b.dataset.view); }));
-  // 倒車時自動回頭看：離岸倒車加油之後、直線倒車整科；結束回到前方
+  // 倒車時自動回頭看：離岸的倒車不回頭（看前方、側邊離碼頭），倒退約 10 m 接直線倒車才回頭；結束回到前方
   let lookBack = false;
-  const revStep = (mnemonics.items[1].steps || []).findIndex((st) => st.id === 'rev1800');
   function autoLookBack() {
     if (!scene) return;
     const ex = sim.exam, cur = ex.cur;
     const want = settings.autoLook && scene.vr.state.mode === 'off' && cur && ex.phase === 'run' && !ex.ended
-      && (cur.id === 2 || (cur.id === 1 && world.engine.gear === 'R' && cur.stepIdx >= revStep));
+      && cur.id === 2;
     if (want && !lookBack && scene.view === 'front') { lookBack = true; setView('back'); }
     else if (!want && lookBack) { lookBack = false; if (scene.view === 'back') setView('front'); }
   }
