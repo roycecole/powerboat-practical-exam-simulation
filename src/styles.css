@@ -18,7 +18,8 @@
   --grid-major: #b0c5ce;
   --dock: #7a5a46;
   --pile: #e0b200;
-  --route: #0a4f74;       /* 空拍圖理想路線、目前步驟（深藍，淺藍水面上看得清楚） */
+  --route: #0a4f74;       /* 目前步驟、方向盤記號（深藍） */
+  --map-route: #ad2a8d;   /* 空拍圖理想路線：紫色（海圖慣例，淺藍水面上看得清楚） */
   --accent: #0b6e99;      /* 主要按鈕、選取狀態、滑桿 */
   --accent-ink: #ffffff;
   --buoy: #cf3a2b;

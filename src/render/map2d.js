@@ -13,6 +13,7 @@ export function createMap(canvas) {
   const colors = {};
   const loadColors = () => {
     for (const k of ['water', 'land', 'land-line', 'grid', 'grid-major', 'dock', 'pile', 'route', 'accent', 'buoy', 'mob', 'ink', 'muted', 'boat', 'trail', 'current', 'wind', 'panel', 'ok', 'danger']) colors[k] = css('--' + k);
+    colors.route = css('--map-route') || colors.route; // 空拍圖理想路線：紫色（海圖慣例）
   };
   loadColors();
 

@@ -1,7 +1,7 @@
 // Service Worker：離線也能練習。
 // 程式與資料：用這一版安裝時整組快取的檔案；改版（VERSION 加一）時新版整組下載好，下次開啟換成新版；Three.js（CDN）：第一次載入後快取；即時風況不經過這裡。
 // 改版時把 VERSION 加一。
-const VERSION = 'v49';
+const VERSION = 'v50';
 const SHELL = `sim-shell-${VERSION}`, CDN = 'sim-cdn-v1';
 const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
 const FILES = [

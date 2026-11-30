@@ -4,7 +4,7 @@
 const canVibrate = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
 
 export function createFeedback({ toasts, hitFrame }) {
-  const state = { vibrate: true, quiet: false }; // quiet：自動示範時不震動
+  const state = { vibrate: true, quiet: false, opToasts: false }; // quiet：自動示範時不震動；opToasts：換檔、滿舵提示框（預設關，避免干擾第一人稱畫面）
   // 使用者還沒觸碰過畫面時瀏覽器會擋震動，先不呼叫
   const activated = () => !navigator.userActivation || navigator.userActivation.hasBeenActive;
   const buzz = (pattern) => { if (state.vibrate && !state.quiet && canVibrate && activated()) { try { navigator.vibrate(pattern); } catch { /* 不支援時忽略 */ } } };
@@ -24,7 +24,7 @@ export function createFeedback({ toasts, hitFrame }) {
   function handle(ev) {
     switch (ev.type) {
       case 'gear':
-        if (ev.gear === 'N') { buzz(25); } else { buzz(80); toast(ev.gear === 'D' ? 'D 檔' : 'R 檔', 'ok'); }
+        if (ev.gear === 'N') { buzz(25); } else { buzz(80); if (state.opToasts) toast(ev.gear === 'D' ? 'D 檔' : 'R 檔', 'ok'); }
         break;
       case 'harshShift': {
         const s = ev.severity;
@@ -32,7 +32,7 @@ export function createFeedback({ toasts, hitFrame }) {
         toast(ev.reason === 'rpm' ? '換檔過快（轉速太高）' : '換檔過快（空檔沒停頓）', 'warn');
         break;
       }
-      case 'fullLock': buzz(150); toast(ev.side === 'R' ? '右滿舵' : '左滿舵'); break;
+      case 'fullLock': buzz(150); if (state.opToasts) toast(ev.side === 'R' ? '右滿舵' : '左滿舵'); break;
       case 'center': buzz(20); break;
       case 'collision': {
         const sp = ev.speed;
@@ -42,7 +42,7 @@ export function createFeedback({ toasts, hitFrame }) {
         toast(`碰撞${what} ${sp.toFixed(1)} m/s`, 'danger');
         break;
       }
-      case 'unmoor': toast('進檔，船開始動', 'ok'); break;
+      case 'unmoor': if (state.opToasts) toast('進檔，船開始動', 'ok'); break;
       case 'line': toast(ev.which === 'bow' ? '前纜已收' : '後纜已收', 'ok'); break;
       default: break;
     }
